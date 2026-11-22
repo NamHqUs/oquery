@@ -277,9 +277,11 @@ public static class QueryDefinitionOQueryParser
             if (line.Length == 0 || line.StartsWith('#'))
                 continue;
 
+            // A header always contains ':'; an unindented line without one is a continuation (e.g. projection).
             if (rawLine.Length > 0 &&
                 !char.IsWhiteSpace(rawLine[0]) &&
-                !IsClauseLine(line))
+                !IsClauseLine(line) &&
+                line.Contains(':'))
             {
                 var separator = line.IndexOf(':');
                 if (separator <= 0)

@@ -4,3 +4,9 @@
 *.user
 *.suo
 *.log
+
+**/.*/**
+!.gitignore
+!.gitattributes
+!.dockerignore
+!.env.example
