@@ -20,11 +20,8 @@ public interface IBuiltinSqlFunction
     SqlFunctionDefintion Day();
     SqlFunctionDefintion Month();
     SqlFunctionDefintion Year();
-    SqlFunctionDefintion DateSub();
     SqlFunctionDefintion DateAdd();
-    SqlFunctionDefintion MonthSub();
     SqlFunctionDefintion MonthAdd();
-    SqlFunctionDefintion YearSub();
     SqlFunctionDefintion YearAdd();
     SqlFunctionDefintion CountIf();
     SqlFunctionDefintion AverageIf();
@@ -36,7 +33,6 @@ public interface IBuiltinSqlFunction
     SqlFunctionDefintion Concat();
     SqlFunctionDefintion MonthKey();
     SqlFunctionDefintion YearsTo();
-    SqlFunctionDefintion ElapsedYears();
     SqlFunctionDefintion YearsToNow();
     SqlFunctionDefintion MonthsTo();
     SqlFunctionDefintion MonthsToNow();

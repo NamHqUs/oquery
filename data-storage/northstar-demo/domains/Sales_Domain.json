@@ -133,7 +133,7 @@
       "IsRawSql": false
     },
     {
-      "Name": "Seller",
+      "Name": "Sellers",
       "Fields": [
         {
           "Name": "Id",
@@ -338,7 +338,7 @@
       "SourceFields": [
         "SalesRepId"
       ],
-      "TargetEntity": "Seller",
+      "TargetEntity": "Sellers",
       "TargetRelationName": "Orders",
       "TargetFields": [
         "Id"
@@ -369,19 +369,19 @@
       ]
     },
     {
-      "SourceEntity": "Seller",
+      "SourceEntity": "Sellers",
       "SourceRelationName": "Manager",
       "SourceFields": [
         "ManagerId"
       ],
-      "TargetEntity": "Seller",
+      "TargetEntity": "Sellers",
       "TargetRelationName": "Members",
       "TargetFields": [
         "Id"
       ]
     },
     {
-      "SourceEntity": "Seller",
+      "SourceEntity": "Sellers",
       "SourceRelationName": "Department",
       "SourceFields": [
         "DepartmentId"
@@ -393,7 +393,7 @@
       ]
     },
     {
-      "SourceEntity": "Seller",
+      "SourceEntity": "Sellers",
       "SourceRelationName": "Location",
       "SourceFields": [
         "LocationId"

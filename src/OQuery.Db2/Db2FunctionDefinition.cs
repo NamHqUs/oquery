@@ -43,21 +43,15 @@ internal sealed class Db2FunctionDefinition : BuiltinSqlFunctions
             [new("first", DataType.String), new("separator", DataType.String), new("last", DataType.String)],
             DataType.String, "Concatenates three text values.", "({1} || {2} || {3})");
 
-    protected override SqlFunctionDefintion DateSub() => DateDifference(
-        "DATESUB", "DAYS(CAST({2} AS DATE)) - DAYS(CAST({1} AS DATE))",
-        "Returns the number of elapsed whole days from startDate to endDate.");
+    protected override string DayDifferenceTemplate =>
+        "DAYS(CAST({2} AS DATE)) - DAYS(CAST({1} AS DATE))";
+
+    protected override string MonthBoundaryTemplate =>
+        "((YEAR(CAST({2} AS DATE)) - YEAR(CAST({1} AS DATE))) * 12 + MONTH(CAST({2} AS DATE)) - MONTH(CAST({1} AS DATE)))";
 
     protected override SqlFunctionDefintion Day() => DatePart("Day", "DAY");
     protected override SqlFunctionDefintion Month() => DatePart("Month", "MONTH");
     protected override SqlFunctionDefintion Year() => DatePart("Year", "YEAR");
-
-    protected override SqlFunctionDefintion MonthSub() => DateDifference(
-        "MONTHSUB", "((YEAR(CAST({2} AS DATE)) - YEAR(CAST({1} AS DATE))) * 12 + MONTH(CAST({2} AS DATE)) - MONTH(CAST({1} AS DATE)))",
-        "Returns the number of calendar-month boundaries from startDate to endDate.");
-
-    protected override SqlFunctionDefintion YearSub() => DateDifference(
-        "YEARSUB", "(YEAR(CAST({2} AS DATE)) - YEAR(CAST({1} AS DATE)))",
-        "Returns the number of calendar-year boundaries from startDate to endDate.");
 
     protected override SqlFunctionDefintion DateAdd() => DateAdjustment(
         "DATEADD", "{1} + {2} DAYS",
@@ -83,21 +77,11 @@ internal sealed class Db2FunctionDefinition : BuiltinSqlFunctions
             "CASE WHEN MONTH(CAST({2} AS DATE)) * 100 + DAY(CAST({2} AS DATE)) < " +
             "MONTH(CAST({1} AS DATE)) * 100 + DAY(CAST({1} AS DATE)) THEN 1 ELSE 0 END)");
 
-    protected override SqlFunctionDefintion ElapsedYears() =>
-        Create("ElapsedYears",
-            [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
-            DataType.Number, "Returns fractional years elapsed between two dates.",
-            "(DECIMAL(DAYS(CAST({2} AS DATE)) - DAYS(CAST({1} AS DATE)), 18, 6) / 365.2425)");
-
     protected override SqlFunctionDefintion Lag() =>
         Create("Lag",
             [new("expression", DataType.Number), new("offset", DataType.Number), new("orderBy", DataType.String)],
             DataType.Number, "Returns the previous row's value in ascending order.",
             "LAG({1}, 1) OVER (ORDER BY {3} ASC)");
-
-    private SqlFunctionDefintion DateDifference(string name, string template, string description) =>
-        Create(name, [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
-            DataType.Number, description, template);
 
     private SqlFunctionDefintion DateAdjustment(string name, string template, string description) =>
         Create(name, [new("value", DataType.Datetime), new("amount", DataType.Number)],

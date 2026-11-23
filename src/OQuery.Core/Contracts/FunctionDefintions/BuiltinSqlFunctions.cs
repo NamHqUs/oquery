@@ -36,11 +36,8 @@ public abstract class BuiltinSqlFunctions : IBuiltinSqlFunction
         Day(),
         Month(),
         Year(),
-        DateSub(),
         DateAdd(),
-        MonthSub(),
         MonthAdd(),
-        YearSub(),
         YearAdd(),
         CountIf(),
         AverageIf(),
@@ -52,7 +49,6 @@ public abstract class BuiltinSqlFunctions : IBuiltinSqlFunction
         Concat(),
         MonthKey(),
         YearsTo(),
-        ElapsedYears(),
         MonthsTo(),
         DaysTo(),
         YearsToNow(),
@@ -81,11 +77,8 @@ public abstract class BuiltinSqlFunctions : IBuiltinSqlFunction
     SqlFunctionDefintion IBuiltinSqlFunction.Day() => Day();
     SqlFunctionDefintion IBuiltinSqlFunction.Month() => Month();
     SqlFunctionDefintion IBuiltinSqlFunction.Year() => Year();
-    SqlFunctionDefintion IBuiltinSqlFunction.DateSub() => DateSub();
     SqlFunctionDefintion IBuiltinSqlFunction.DateAdd() => DateAdd();
-    SqlFunctionDefintion IBuiltinSqlFunction.MonthSub() => MonthSub();
     SqlFunctionDefintion IBuiltinSqlFunction.MonthAdd() => MonthAdd();
-    SqlFunctionDefintion IBuiltinSqlFunction.YearSub() => YearSub();
     SqlFunctionDefintion IBuiltinSqlFunction.YearAdd() => YearAdd();
     SqlFunctionDefintion IBuiltinSqlFunction.CountIf() => CountIf();
     SqlFunctionDefintion IBuiltinSqlFunction.AverageIf() => AverageIf();
@@ -97,7 +90,6 @@ public abstract class BuiltinSqlFunctions : IBuiltinSqlFunction
     SqlFunctionDefintion IBuiltinSqlFunction.Concat() => Concat();
     SqlFunctionDefintion IBuiltinSqlFunction.MonthKey() => MonthKey();
     SqlFunctionDefintion IBuiltinSqlFunction.YearsTo() => YearsTo();
-    SqlFunctionDefintion IBuiltinSqlFunction.ElapsedYears() => ElapsedYears();
     SqlFunctionDefintion IBuiltinSqlFunction.YearsToNow() => YearsToNow();
     SqlFunctionDefintion IBuiltinSqlFunction.MonthsTo() => MonthsTo();
     SqlFunctionDefintion IBuiltinSqlFunction.MonthsToNow() => MonthsToNow();
@@ -115,55 +107,40 @@ public abstract class BuiltinSqlFunctions : IBuiltinSqlFunction
             "Counts rows or non-null values. With no argument, counts rows.", "COUNT({1})");
 
     protected virtual SqlFunctionDefintion CountOver() =>
-        Create("CountOver",
-            [new("expression", DataType.Number), new("partitionBy", DataType.Number, "*")],
-            DataType.Number,
-            "Counts values within a window partition without collapsing rows.",
-            "COUNT({1}) OVER (PARTITION BY {2})", windowOf: "Count");
+        CreateWindowAggregate("CountOver", "COUNT", "Count",
+            "Counts values within a window partition without collapsing rows.");
 
     protected virtual SqlFunctionDefintion Sum() =>
         Create("Sum", [new("expression", DataType.Number)], DataType.Number,
             "Returns the sum of numeric values.", "SUM({1})");
 
     protected virtual SqlFunctionDefintion SumOver() =>
-        Create("SumOver",
-            [new("expression", DataType.Number), new("partitionBy", DataType.Number, "*")],
-            DataType.Number,
-            "Returns the sum within a window partition without collapsing rows.",
-            "SUM({1}) OVER (PARTITION BY {2})", windowOf: "Sum");
+        CreateWindowAggregate("SumOver", "SUM", "Sum",
+            "Returns the sum within a window partition without collapsing rows.");
 
     protected virtual SqlFunctionDefintion Average() =>
         Create("Avg", [new("expression", DataType.Number)], DataType.Number,
             "Returns the average of numeric values.", "AVG({1})");
 
     protected virtual SqlFunctionDefintion AverageOver() =>
-        Create("AverageOver",
-            [new("expression", DataType.Number), new("partitionBy", DataType.Number, "*")],
-            DataType.Number,
-            "Returns the average within a window partition without collapsing rows.",
-            "AVG({1}) OVER (PARTITION BY {2})", windowOf: "Avg");
+        CreateWindowAggregate("AverageOver", "AVG", "Avg",
+            "Returns the average within a window partition without collapsing rows.");
 
     protected virtual SqlFunctionDefintion Maximum() =>
         Create("Max", [new("expression", DataType.Number)], DataType.Number,
             "Returns the maximum value.", "MAX({1})");
 
     protected virtual SqlFunctionDefintion MaximumOver() =>
-        Create("MaxOver",
-            [new("expression", DataType.Number), new("partitionBy", DataType.Number, "*")],
-            DataType.Number,
-            "Returns the maximum within a window partition without collapsing rows.",
-            "MAX({1}) OVER (PARTITION BY {2})", windowOf: "Max");
+        CreateWindowAggregate("MaxOver", "MAX", "Max",
+            "Returns the maximum within a window partition without collapsing rows.");
 
     protected virtual SqlFunctionDefintion Minimum() =>
         Create("Min", [new("expression", DataType.Number)], DataType.Number,
             "Returns the minimum value.", "MIN({1})");
 
     protected virtual SqlFunctionDefintion MinimumOver() =>
-        Create("MinOver",
-            [new("expression", DataType.Number), new("partitionBy", DataType.Number, "*")],
-            DataType.Number,
-            "Returns the minimum within a window partition without collapsing rows.",
-            "MIN({1}) OVER (PARTITION BY {2})", windowOf: "Min");
+        CreateWindowAggregate("MinOver", "MIN", "Min",
+            "Returns the minimum within a window partition without collapsing rows.");
 
     protected virtual SqlFunctionDefintion NullIf() =>
         Create("NullIf", [new("value", DataType.Number), new("otherValue", DataType.Number)],
@@ -182,29 +159,22 @@ public abstract class BuiltinSqlFunctions : IBuiltinSqlFunction
         Create("Year", [new("extractDate", DataType.Datetime)], DataType.Number,
             "Extracts the year part from a date.", "YEAR({1})");
 
-    protected virtual SqlFunctionDefintion DateSub() =>
-        CreateDateDifference("DateSub", "day",
-            "Returns the number of elapsed whole days from startDate to endDate.");
-
     protected virtual SqlFunctionDefintion DateAdd() =>
         CreateDateAdjustment("DateAdd", "day",
             "Adds the specified number of days to a date or date-time.");
-
-    protected virtual SqlFunctionDefintion MonthSub() =>
-        CreateDateDifference("MonthSub", "month",
-            "Returns the number of calendar-month boundaries from startDate to endDate.");
 
     protected virtual SqlFunctionDefintion MonthAdd() =>
         CreateDateAdjustment("MonthAdd", "month",
             "Adds the specified number of months to a date or date-time.");
 
-    protected virtual SqlFunctionDefintion YearSub() =>
-        CreateDateDifference("YearSub", "year",
-            "Returns the number of calendar-year boundaries from startDate to endDate.");
-
     protected virtual SqlFunctionDefintion YearAdd() =>
         CreateDateAdjustment("YearAdd", "year",
             "Adds the specified number of years to a date or date-time.");
+
+    // Dialects override these SQL templates; DaysTo and MonthsTo are built from them.
+    protected virtual string DayDifferenceTemplate => "DATEDIFF(day, {1}, {2})";
+
+    protected virtual string MonthBoundaryTemplate => "DATEDIFF(month, {1}, {2})";
 
     protected virtual SqlFunctionDefintion CountIf() =>
         Create("CountIf",
@@ -265,12 +235,6 @@ public abstract class BuiltinSqlFunctions : IBuiltinSqlFunction
             "Returns completed years between startDate and endDate.",
             "(DATEDIFF(year, {1}, {2}) - CASE WHEN DATEPART(month, {2}) * 100 + DATEPART(day, {2}) < DATEPART(month, {1}) * 100 + DATEPART(day, {1}) THEN 1 ELSE 0 END)");
 
-    protected virtual SqlFunctionDefintion ElapsedYears() =>
-        Create("ElapsedYears",
-            [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
-            DataType.Number, "Returns fractional years elapsed between two dates.",
-            "(DATEDIFF(day, {1}, {2}) / 365.2425)");
-
     protected virtual SqlFunctionDefintion YearsToNow() =>
         Create("YearsToNow", [new("startDate", DataType.Datetime)], DataType.Number,
             "Returns completed years from startDate until now.",
@@ -291,7 +255,7 @@ public abstract class BuiltinSqlFunctions : IBuiltinSqlFunction
         Create("DaysTo",
             [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
             DataType.Number, "Returns completed days between startDate and endDate.",
-            DateSub().GetSqlTemplate(Dialect));
+            DayDifferenceTemplate);
 
     protected virtual SqlFunctionDefintion DaysToNow() =>
         Create("DaysToNow", [new("startDate", DataType.Datetime)], DataType.Number,
@@ -306,7 +270,7 @@ public abstract class BuiltinSqlFunctions : IBuiltinSqlFunction
     {
         var dayOfEnd = DayPart("{2}");
         var dayOfStart = DayPart("{1}");
-        return $"({MonthSub().GetSqlTemplate(Dialect)} - CASE WHEN {dayOfEnd} < {dayOfStart} THEN 1 ELSE 0 END)";
+        return $"({MonthBoundaryTemplate} - CASE WHEN {dayOfEnd} < {dayOfStart} THEN 1 ELSE 0 END)";
     }
 
     private string DayPart(string date) =>
@@ -397,13 +361,14 @@ public abstract class BuiltinSqlFunctions : IBuiltinSqlFunction
         };
     }
 
-    private SqlFunctionDefintion CreateDateDifference(
+    private SqlFunctionDefintion CreateWindowAggregate(
         string name,
-        string datePart,
+        string sqlFunction,
+        string windowOf,
         string description)
         => Create(name,
-            [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
-            DataType.Number, description, $"DATEDIFF({datePart}, {{1}}, {{2}})");
+            [new("expression", DataType.Number), new("partitionBy", DataType.Number, "*")],
+            DataType.Number, description, $"{sqlFunction}({{1}}) OVER (PARTITION BY {{2}})", windowOf: windowOf);
 
     private SqlFunctionDefintion CreateDateAdjustment(
         string name,

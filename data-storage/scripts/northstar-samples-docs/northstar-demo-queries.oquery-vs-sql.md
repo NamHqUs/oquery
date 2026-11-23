@@ -35,7 +35,7 @@ docs. They have **not** been run through the engine yet.
 | Insurance 5 Member utilization | Expressible | Uses `Any(Policies)` |
 | HR 1 Department compensation | Expressible | Verbose average across reviews |
 | HR 2 Manager span | Expressible | Average rating needs a sum and count pair |
-| HR 3 Workforce by location | Expressible | `ElapsedYears` divides by 365.2425, SQL uses 365.25 |
+| HR 3 Workforce by location | Expressible | None |
 | HR 4 Leave demand | Expressible | None |
 | HR 5 Performance trends | Expressible | None |
 
@@ -364,7 +364,7 @@ Claims: Policy.InsurancePlan.Name Plan,
     CountIf(Status = <Paid>) PaidClaims,
     CountIf(Status = <Denied>) DeniedClaims,
     (100.0 * DeniedClaims / NullIf(ClaimsReceived, <0>)).Round(<2>) DenialPercent,
-    (Sum(DateSub(ClaimDate, ProcessedDate)) * 1.0 / NullIf(Count(ProcessedDate), <0>)).Round(<1>) AverageProcessingDays,
+    (Sum(DaysTo(ClaimDate, ProcessedDate)) * 1.0 / NullIf(Count(ProcessedDate), <0>)).Round(<1>) AverageProcessingDays,
     Sum(PaidAmount).Round(<2>) TotalPaid
   Order ClaimsReceived DESC
   Take 10
@@ -463,7 +463,7 @@ Locations: City OfficeCity,
     Employees.CountIf(EmploymentType = <Full-time>) FullTime,
     Employees.CountIf(EmploymentType = <Part-time>) PartTime,
     Employees.CountIf(EmploymentType = <Contract>) Contractors,
-    Employees.Avg(HireDate.ElapsedYears(<2025-10-31>)).Round(<1>) AverageTenureYears,
+    Employees.Avg(HireDate.YearsTo(<2025-10-31>)).Round(<1>) AverageTenureYears,
     Employees.Sum(Salary).Round(<2>) AnnualPayroll
   Where Headcount > <0>
   Order Headcount DESC, AnnualPayroll DESC
@@ -474,7 +474,7 @@ Locations: City OfficeCity,
 - The location is the root, and the staff mix is a set of `CountIf` measures. The SQL's `CASE` expressions and the join are not needed.
 
 **Gaps and checks**
-- `ElapsedYears` divides by 365.2425, while the SQL divides by 365.25. Results can differ slightly in the last decimal.
+- `ElapsedYears` was removed. The tenure measure now uses `YearsTo`, which returns whole completed years, so the average is no longer fractional.
 
 ### HR 4. Leave demand and approval status
 

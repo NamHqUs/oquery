@@ -40,7 +40,7 @@ from those files. If the code changes, update this document.
   when both are absent the `WHERE` is dropped. `GetSqlTemplate(dialect, context,
   joinedConditions)` substitutes the two fragments into a template directly.
 
-Date parts in templates are fixed per function (for example `DateSub` is
+Date parts in templates are fixed per function (for example `DaysTo` is
 `DATEDIFF(day, ...)`). Dialect-specific rendering is listed in
 [Dialect overrides](#dialect-overrides).
 
@@ -108,21 +108,17 @@ renders as `COUNT(DISTINCT CASE WHEN Status = ... THEN Quantity * UnitPrice END)
 | `Month` | `extractDate: Datetime` | Number | `MONTH({1})` | Month part of a date. |
 | `Year` | `extractDate: Datetime` | Number | `YEAR({1})` | Year part of a date. |
 | `MonthKey` | `value: Datetime` | String | `CONVERT(char(7), {1}, 126)` | Year-month key, `YYYY-MM`. |
-| `DateSub` | `startDate: Datetime`, `endDate: Datetime` | Number | `DATEDIFF(day, {1}, {2})` | Elapsed whole days. |
-| `MonthSub` | `startDate: Datetime`, `endDate: Datetime` | Number | `DATEDIFF(month, {1}, {2})` | Calendar-month boundaries between dates. |
-| `YearSub` | `startDate: Datetime`, `endDate: Datetime` | Number | `DATEDIFF(year, {1}, {2})` | Calendar-year boundaries between dates. |
 | `DateAdd` | `value: Datetime`, `amount: Number` | Datetime | `DATEADD(day, {2}, {1})` | Adds days to a date. |
 | `MonthAdd` | `value: Datetime`, `amount: Number` | Datetime | `DATEADD(month, {2}, {1})` | Adds months to a date. |
 | `YearAdd` | `value: Datetime`, `amount: Number` | Datetime | `DATEADD(year, {2}, {1})` | Adds years to a date. |
-| `ElapsedYears` | `startDate: Datetime`, `endDate: Datetime` | Number | `(DATEDIFF(day, {1}, {2}) / 365.2425)` | Fractional years between two dates. |
 | `YearsTo` | `startDate: Datetime`, `endDate: Datetime` | Number | `(DATEDIFF(year, {1}, {2}) - CASE WHEN DATEPART(month, {2}) * 100 + DATEPART(day, {2}) < DATEPART(month, {1}) * 100 + DATEPART(day, {1}) THEN 1 ELSE 0 END)` | Completed years between startDate and endDate. Written as `HireDate.YearsTo(<2025-10-31>)`. |
-| `MonthsTo` | `startDate: Datetime`, `endDate: Datetime` | Number | `(MonthSub({1}, {2}) - CASE WHEN Day({2}) < Day({1}) THEN 1 ELSE 0 END)` | Completed months between startDate and endDate. Written as `HireDate.MonthsTo(<2025-10-31>)`. |
-| `DaysTo` | `startDate: Datetime`, `endDate: Datetime` | Number | `DateSub({1}, {2})` | Completed days between startDate and endDate. Written as `HireDate.DaysTo(<2025-10-31>)`. |
+| `MonthsTo` | `startDate: Datetime`, `endDate: Datetime` | Number | `(DATEDIFF(month, {1}, {2}) - CASE WHEN Day({2}) < Day({1}) THEN 1 ELSE 0 END)` | Completed months between startDate and endDate. Written as `HireDate.MonthsTo(<2025-10-31>)`. |
+| `DaysTo` | `startDate: Datetime`, `endDate: Datetime` | Number | `DATEDIFF(day, {1}, {2})` | Completed days between startDate and endDate. Written as `HireDate.DaysTo(<2025-10-31>)`. |
 | `YearsToNow` | `startDate: Datetime` | Number | `YearsTo({1}, GetDate())` | Completed years from startDate until now. Written as `HireDate.YearsToNow()`. |
 | `MonthsToNow` | `startDate: Datetime` | Number | `MonthsTo({1}, GetDate())` | Completed months from startDate until now. Written as `HireDate.MonthsToNow()`. |
 | `DaysToNow` | `startDate: Datetime` | Number | `DaysTo({1}, GetDate())` | Completed days from startDate until now. Written as `HireDate.DaysToNow()`. |
 
-`YearsTo`, `MonthsTo`, and `DaysTo` reuse each dialect's `MonthSub`, `Day`, and `DateSub` templates, and the `*ToNow` variants fill in the current time as the end date. The current-time expression is `GETDATE()` on SQL Server, `datetime('now', 'localtime')` on SQLite, `CURRENT TIMESTAMP` on Db2, and `CURRENT_TIMESTAMP` on the other dialects. `YearsTo` is overridden per dialect; `MonthsTo` and `DaysTo` are built from the base templates.
+`YearsTo` is overridden per dialect. `MonthsTo` and `DaysTo` take their SQL from each dialect's `MonthBoundaryTemplate` and `DayDifferenceTemplate`. The `*ToNow` variants fill in the current time as the end date. The current-time expression is `GETDATE()` on SQL Server, `datetime('now', 'localtime')` on SQLite, `CURRENT TIMESTAMP` on Db2, and `CURRENT_TIMESTAMP` on the other dialects.
 
 `DateFormat` is also registered for SQLite only. See
 [Dialect overrides](#dialect-overrides).
@@ -135,14 +131,14 @@ dialect changes or adds. A function not listed uses the SQL Server template.
 | Dialect (`Key`) | Adds | Overrides |
 |---|---|---|
 | `SqlServer` | `GetDate`, `Round` | none |
-| `Sqlite` | `GetDate`, `Round`, `DateFormat` | `Day`, `Month`, `Year`, `DateSub`, `MonthSub`, `YearSub`, `DateAdd`, `MonthAdd`, `YearAdd`, `MonthKey`, `ElapsedYears` |
-| `Postgres` | `GetDate`, `Round` | `Day`, `Month`, `Year`, `DateSub`, `MonthSub`, `YearSub`, `DateAdd`, `MonthAdd`, `YearAdd`, `MonthKey`, `ElapsedYears`, `Lag` |
-| `Cockroach` | `GetDate`, `Round` | `Day`, `Month`, `Year`, `DateSub`, `MonthSub`, `YearSub`, `DateAdd`, `MonthAdd`, `YearAdd`, `MonthKey`, `ElapsedYears`, `Lag` |
-| `Firebird` | `GetDate`, `Round` | `Day`, `Month`, `Year`, `DateSub`, `MonthSub`, `YearSub`, `DateAdd`, `MonthAdd`, `YearAdd`, `IfNull`, `MedicalLossRatio`, `Concat`, `MonthKey`, `ElapsedYears`, `Lag` |
-| `Maria` | `GetDate`, `Round` | `Day`, `Month`, `Year`, `DateSub`, `MonthSub`, `YearSub`, `DateAdd`, `MonthAdd`, `YearAdd`, `MonthKey`, `ElapsedYears`, `Lag` |
-| `Oracle` | `GetDate`, `Round` | `Day`, `Month`, `Year`, `DateSub`, `MonthSub`, `YearSub`, `MonthKey` |
-| `SapHana` | `GetDate`, `Round` | `Concat`, `Day`, `Month`, `Year`, `DateSub`, `MonthSub`, `YearSub`, `DateAdd`, `MonthAdd`, `YearAdd`, `MonthKey`, `IfNull`, `ElapsedYears`, `Lag` |
-| `Db2` | `Round` | `MedicalLossRatio`, `Concat`, `DateSub`, `MonthSub`, `YearSub`, `DateAdd`, `MonthAdd`, `YearAdd`, `MonthKey`, `ElapsedYears`, `Lag` |
+| `Sqlite` | `GetDate`, `Round`, `DateFormat` | `Day`, `Month`, `Year`, `DaysTo`, `MonthsTo`, `DateAdd`, `MonthAdd`, `YearAdd`, `MonthKey` |
+| `Postgres` | `GetDate`, `Round` | `Day`, `Month`, `Year`, `DaysTo`, `MonthsTo`, `DateAdd`, `MonthAdd`, `YearAdd`, `MonthKey`, `Lag` |
+| `Cockroach` | `GetDate`, `Round` | `Day`, `Month`, `Year`, `DaysTo`, `MonthsTo`, `DateAdd`, `MonthAdd`, `YearAdd`, `MonthKey`, `Lag` |
+| `Firebird` | `GetDate`, `Round` | `Day`, `Month`, `Year`, `DaysTo`, `MonthsTo`, `DateAdd`, `MonthAdd`, `YearAdd`, `IfNull`, `MedicalLossRatio`, `Concat`, `MonthKey`, `Lag` |
+| `Maria` | `GetDate`, `Round` | `Day`, `Month`, `Year`, `DaysTo`, `MonthsTo`, `DateAdd`, `MonthAdd`, `YearAdd`, `MonthKey`, `Lag` |
+| `Oracle` | `GetDate`, `Round` | `Day`, `Month`, `Year`, `DaysTo`, `MonthsTo`, `MonthKey` |
+| `SapHana` | `GetDate`, `Round` | `Concat`, `Day`, `Month`, `Year`, `DaysTo`, `MonthsTo`, `DateAdd`, `MonthAdd`, `YearAdd`, `MonthKey`, `IfNull`, `Lag` |
+| `Db2` | `Round` | `MedicalLossRatio`, `Concat`, `DaysTo`, `MonthsTo`, `DateAdd`, `MonthAdd`, `YearAdd`, `MonthKey`, `Lag` |
 
 Dialect caveats:
 - `Db2` `Lag` renders `LAG({1}, 1)`, so the `offset` argument is ignored.

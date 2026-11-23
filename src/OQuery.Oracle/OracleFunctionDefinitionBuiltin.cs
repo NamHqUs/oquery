@@ -18,25 +18,13 @@ internal sealed class OracleFunctionDefinitionBuiltin : BuiltinSqlFunctions
             "ROUND({1}, {2})");
 
     protected override SqlFunctionDefintion Day() => ExtractDatePart("DAY");
-
-    protected override SqlFunctionDefintion ElapsedYears() =>
-        Create("ElapsedYears", [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
-            DataType.Number, "Returns fractional years elapsed between two dates.",
-            "ROUND((CAST({2} AS DATE) - CAST({1} AS DATE)) / 365.2425, 10)");
     protected override SqlFunctionDefintion Month() => ExtractDatePart("MONTH");
     protected override SqlFunctionDefintion Year() => ExtractDatePart("YEAR");
 
-    protected override SqlFunctionDefintion DateSub() => DateDifference("DateSub", "day",
-        "TRUNC(CAST({2} AS DATE) - CAST({1} AS DATE))",
-        "Returns the number of elapsed whole days from startDate to endDate.");
+    protected override string DayDifferenceTemplate => "TRUNC(CAST({2} AS DATE) - CAST({1} AS DATE))";
 
-    protected override SqlFunctionDefintion MonthSub() => DateDifference("MonthSub", "month",
-        "((EXTRACT(YEAR FROM CAST({2} AS DATE)) - EXTRACT(YEAR FROM CAST({1} AS DATE))) * 12 + EXTRACT(MONTH FROM CAST({2} AS DATE)) - EXTRACT(MONTH FROM CAST({1} AS DATE)))",
-        "Returns the number of calendar-month boundaries from startDate to endDate.");
-
-    protected override SqlFunctionDefintion YearSub() => DateDifference("YearSub", "year",
-        "(EXTRACT(YEAR FROM CAST({2} AS DATE)) - EXTRACT(YEAR FROM CAST({1} AS DATE)))",
-        "Returns the number of calendar-year boundaries from startDate to endDate.");
+    protected override string MonthBoundaryTemplate =>
+        "((EXTRACT(YEAR FROM CAST({2} AS DATE)) - EXTRACT(YEAR FROM CAST({1} AS DATE))) * 12 + EXTRACT(MONTH FROM CAST({2} AS DATE)) - EXTRACT(MONTH FROM CAST({1} AS DATE)))";
 
     protected override SqlFunctionDefintion MonthKey() =>
         Create("MonthKey", [new("value", DataType.Datetime)], DataType.String,
@@ -51,8 +39,4 @@ internal sealed class OracleFunctionDefinitionBuiltin : BuiltinSqlFunctions
         Create(part, [new("extractDate", DataType.Datetime)], DataType.Number,
             $"Extracts the {part.ToLowerInvariant()} part from a date.",
             $"EXTRACT({part} FROM {{1}})");
-
-    private SqlFunctionDefintion DateDifference(string name, string datePart, string template, string description) =>
-        Create(name, [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
-            DataType.Number, description, template);
 }

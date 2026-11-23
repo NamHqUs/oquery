@@ -37,17 +37,11 @@ internal sealed class SqliteFunctionDefinitionBuiltin : BuiltinSqlFunctions
         Create("Year", [new("extractDate", DataType.Datetime)], DataType.Number,
             "Extracts the year part from a date.", "CAST(STRFTIME('%Y', {1}) AS INTEGER)");
 
-    protected override SqlFunctionDefintion DateSub() => DateDifference("DateSub", "day",
-        "CAST(julianday(date({2})) - julianday(date({1})) AS INTEGER)",
-        "Returns the number of elapsed whole days from startDate to endDate.");
+    protected override string DayDifferenceTemplate =>
+        "CAST(julianday(date({2})) - julianday(date({1})) AS INTEGER)";
 
-    protected override SqlFunctionDefintion MonthSub() => DateDifference("MonthSub", "month",
-        "((CAST(strftime('%Y', date({2})) AS INTEGER) - CAST(strftime('%Y', date({1})) AS INTEGER)) * 12 + CAST(strftime('%m', date({2})) AS INTEGER) - CAST(strftime('%m', date({1})) AS INTEGER))",
-        "Returns the number of calendar-month boundaries from startDate to endDate.");
-
-    protected override SqlFunctionDefintion YearSub() => DateDifference("YearSub", "year",
-        "(CAST(strftime('%Y', date({2})) AS INTEGER) - CAST(strftime('%Y', date({1})) AS INTEGER))",
-        "Returns the number of calendar-year boundaries from startDate to endDate.");
+    protected override string MonthBoundaryTemplate =>
+        "((CAST(strftime('%Y', date({2})) AS INTEGER) - CAST(strftime('%Y', date({1})) AS INTEGER)) * 12 + CAST(strftime('%m', date({2})) AS INTEGER) - CAST(strftime('%m', date({1})) AS INTEGER))";
 
     protected override SqlFunctionDefintion DateAdd() => DateAdjustment("DateAdd", "days",
         "datetime({1}, printf('%+d days', {2}))",
@@ -69,15 +63,6 @@ internal sealed class SqliteFunctionDefinitionBuiltin : BuiltinSqlFunctions
         Create("YearsTo", [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
             DataType.Number, "Returns completed years between a start date and an as-of date.",
             "(CAST(STRFTIME('%Y', {2}) AS INTEGER) - CAST(STRFTIME('%Y', {1}) AS INTEGER) - CASE WHEN STRFTIME('%m%d', {2}) < STRFTIME('%m%d', {1}) THEN 1 ELSE 0 END)");
-
-    protected override SqlFunctionDefintion ElapsedYears() =>
-        Create("ElapsedYears", [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
-            DataType.Number, "Returns fractional years elapsed between two dates.",
-            "((JULIANDAY({2}) - JULIANDAY({1})) / 365.2425)");
-
-    private SqlFunctionDefintion DateDifference(string name, string datePart, string template, string description) =>
-        Create(name, [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
-            DataType.Number, description, template);
 
     private SqlFunctionDefintion DateAdjustment(string name, string unit, string template, string description) =>
         Create(name, [new("value", DataType.Datetime), new("amount", DataType.Number)],

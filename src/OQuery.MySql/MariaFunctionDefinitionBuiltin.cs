@@ -21,20 +21,10 @@ internal sealed class MariaFunctionDefinitionBuiltin : BuiltinSqlFunctions
     protected override SqlFunctionDefintion Month() => ExtractDatePart("MONTH");
     protected override SqlFunctionDefintion Year() => ExtractDatePart("YEAR");
 
-    protected override SqlFunctionDefintion DateSub() => DateDifference(
-        "DATESUB",
-        "DATEDIFF({2}, {1})",
-        "Returns the number of elapsed whole days from startDate to endDate.");
+    protected override string DayDifferenceTemplate => "DATEDIFF({2}, {1})";
 
-    protected override SqlFunctionDefintion MonthSub() => DateDifference(
-        "MONTHSUB",
-        "((YEAR({2}) - YEAR({1})) * 12 + MONTH({2}) - MONTH({1}))",
-        "Returns the number of calendar-month boundaries from startDate to endDate.");
-
-    protected override SqlFunctionDefintion YearSub() => DateDifference(
-        "YEARSUB",
-        "(YEAR({2}) - YEAR({1}))",
-        "Returns the number of calendar-year boundaries from startDate to endDate.");
+    protected override string MonthBoundaryTemplate =>
+        "((YEAR({2}) - YEAR({1})) * 12 + MONTH({2}) - MONTH({1}))";
 
     protected override SqlFunctionDefintion DateAdd() => DateAdjustment(
         "DATEADD",
@@ -62,12 +52,6 @@ internal sealed class MariaFunctionDefinitionBuiltin : BuiltinSqlFunctions
             "Returns completed years between a birth date and an as-of date.",
             "TIMESTAMPDIFF(YEAR, {1}, {2})");
 
-    protected override SqlFunctionDefintion ElapsedYears() =>
-        Create("ElapsedYears",
-            [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
-            DataType.Number, "Returns fractional years elapsed between two dates.",
-            "(DATEDIFF({2}, {1}) / 365.2425)");
-
     protected override SqlFunctionDefintion Lag() =>
         Create("Lag",
             [new("expression", DataType.Number), new("offset", DataType.Number), new("orderBy", DataType.String)],
@@ -78,10 +62,6 @@ internal sealed class MariaFunctionDefinitionBuiltin : BuiltinSqlFunctions
         Create(part, [new("extractDate", DataType.Datetime)], DataType.Number,
             $"Extracts the {part.ToLowerInvariant()} part from a date.",
             $"{part}({{1}})");
-
-    private SqlFunctionDefintion DateDifference(string name, string template, string description) =>
-        Create(name, [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
-            DataType.Number, description, template);
 
     private SqlFunctionDefintion DateAdjustment(string name, string template, string description) =>
         Create(name, [new("value", DataType.Datetime), new("amount", DataType.Number)],

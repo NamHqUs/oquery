@@ -26,17 +26,10 @@ internal sealed class SapHanaFunctionDefinitionBuiltin : BuiltinSqlFunctions
     protected override SqlFunctionDefintion Month() => CreateDatePart("Month", "MONTH");
     protected override SqlFunctionDefintion Year() => CreateDatePart("Year", "YEAR");
 
-    protected override SqlFunctionDefintion DateSub() => DateDifference(
-        "DATESUB", "DAYS_BETWEEN({1}, {2})",
-        "Returns the number of elapsed whole days from startDate to endDate.");
+    protected override string DayDifferenceTemplate => "DAYS_BETWEEN({1}, {2})";
 
-    protected override SqlFunctionDefintion MonthSub() => DateDifference(
-        "MONTHSUB", "((YEAR({2}) - YEAR({1})) * 12 + MONTH({2}) - MONTH({1}))",
-        "Returns the number of calendar-month boundaries from startDate to endDate.");
-
-    protected override SqlFunctionDefintion YearSub() => DateDifference(
-        "YEARSUB", "(YEAR({2}) - YEAR({1}))",
-        "Returns the number of calendar-year boundaries from startDate to endDate.");
+    protected override string MonthBoundaryTemplate =>
+        "((YEAR({2}) - YEAR({1})) * 12 + MONTH({2}) - MONTH({1}))";
 
     protected override SqlFunctionDefintion DateAdd() => DateAdjustment(
         "DATEADD", "ADD_DAYS({1}, {2})",
@@ -66,12 +59,6 @@ internal sealed class SapHanaFunctionDefinitionBuiltin : BuiltinSqlFunctions
             DataType.Number, "Returns completed years between a birth date and an as-of date.",
             "YEARS_BETWEEN({1}, {2})");
 
-    protected override SqlFunctionDefintion ElapsedYears() =>
-        Create("ElapsedYears",
-            [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
-            DataType.Number, "Returns fractional years elapsed between two dates.",
-            "(DAYS_BETWEEN({1}, {2}) / 365.2425)");
-
     protected override SqlFunctionDefintion Lag() =>
         Create("Lag",
             [new("expression", DataType.Number), new("offset", DataType.Number), new("orderBy", DataType.String)],
@@ -82,10 +69,6 @@ internal sealed class SapHanaFunctionDefinitionBuiltin : BuiltinSqlFunctions
         Create(name, [new("extractDate", DataType.Datetime)], DataType.Number,
             $"Extracts the {name.ToLowerInvariant()} part from a date.",
             $"{sqlFunction}({{1}})");
-
-    private SqlFunctionDefintion DateDifference(string name, string template, string description) =>
-        Create(name, [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
-            DataType.Number, description, template);
 
     private SqlFunctionDefintion DateAdjustment(string name, string template, string description) =>
         Create(name, [new("value", DataType.Datetime), new("amount", DataType.Number)],

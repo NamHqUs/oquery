@@ -21,17 +21,10 @@ internal sealed class CockroachFunctionDefinition : BuiltinSqlFunctions
     protected override SqlFunctionDefintion Month() => ExtractDatePart("MONTH");
     protected override SqlFunctionDefintion Year() => ExtractDatePart("YEAR");
 
-    protected override SqlFunctionDefintion DateSub() => DateDifference("DateSub", "day",
-        "(CAST({2} AS DATE) - CAST({1} AS DATE))",
-        "Returns the number of elapsed whole days from startDate to endDate.");
+    protected override string DayDifferenceTemplate => "(CAST({2} AS DATE) - CAST({1} AS DATE))";
 
-    protected override SqlFunctionDefintion MonthSub() => DateDifference("MonthSub", "month",
-        "((EXTRACT(YEAR FROM {2}) - EXTRACT(YEAR FROM {1})) * 12 + EXTRACT(MONTH FROM {2}) - EXTRACT(MONTH FROM {1}))",
-        "Returns the number of calendar-month boundaries from startDate to endDate.");
-
-    protected override SqlFunctionDefintion YearSub() => DateDifference("YearSub", "year",
-        "(EXTRACT(YEAR FROM {2}) - EXTRACT(YEAR FROM {1}))",
-        "Returns the number of calendar-year boundaries from startDate to endDate.");
+    protected override string MonthBoundaryTemplate =>
+        "((EXTRACT(YEAR FROM {2}) - EXTRACT(YEAR FROM {1})) * 12 + EXTRACT(MONTH FROM {2}) - EXTRACT(MONTH FROM {1}))";
 
     protected override SqlFunctionDefintion DateAdd() => DateAdjustment("DateAdd", "day",
         "({1} + ({2} * INTERVAL '1 day'))",
@@ -54,11 +47,6 @@ internal sealed class CockroachFunctionDefinition : BuiltinSqlFunctions
             DataType.Number, "Returns completed years between a start date and an as-of date.",
             "(EXTRACT(YEAR FROM CAST({2} AS DATE)) - EXTRACT(YEAR FROM CAST({1} AS DATE)) - CASE WHEN EXTRACT(MONTH FROM CAST({2} AS DATE)) * 100 + EXTRACT(DAY FROM CAST({2} AS DATE)) < EXTRACT(MONTH FROM CAST({1} AS DATE)) * 100 + EXTRACT(DAY FROM CAST({1} AS DATE)) THEN 1 ELSE 0 END)");
 
-    protected override SqlFunctionDefintion ElapsedYears() =>
-        Create("ElapsedYears", [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
-            DataType.Number, "Returns fractional years elapsed between two dates.",
-            "((CAST({2} AS DATE) - CAST({1} AS DATE)) / 365.2425)");
-
     protected override SqlFunctionDefintion Lag() =>
         Create("Lag", [new("expression", DataType.Number), new("offset", DataType.Number), new("orderBy", DataType.String)],
             DataType.Number, "Returns the previous row's value in ascending order.",
@@ -68,10 +56,6 @@ internal sealed class CockroachFunctionDefinition : BuiltinSqlFunctions
         => Create(part, [new("extractDate", DataType.Datetime)], DataType.Number,
             $"Extracts the {part.ToLowerInvariant()} part from a date.",
             $"CAST(EXTRACT({part} FROM {{1}}) AS INTEGER)");
-
-    private SqlFunctionDefintion DateDifference(string name, string datePart, string template, string description)
-        => Create(name, [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
-            DataType.Number, description, template);
 
     private SqlFunctionDefintion DateAdjustment(string name, string unit, string template, string description)
         => Create(name, [new("value", DataType.Datetime), new("amount", DataType.Number)],

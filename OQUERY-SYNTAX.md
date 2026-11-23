@@ -854,15 +854,15 @@ and the field's data type must match the function's first argument type:
 
 ```text
 Employees: Id,
-    HireDate.DateSub(<2025-10-31>) TenureDays,
+    HireDate.DaysTo(<2025-10-31>) TenureDays,
     HireDate.DateAdd(<30>) ReviewDate
 ```
 
-`HireDate.DateSub(<2025-10-31>)` is `DateSub(HireDate, <2025-10-31>)`. Because
+`HireDate.DaysTo(<2025-10-31>)` is `DaysTo(HireDate, <2025-10-31>)`. Because
 `HireDate` is `Datetime`, only functions whose first argument is `Datetime`
-(for example `DateSub`, `DateAdd`, `MonthSub`, `YearAdd`, `Day`) are valid after
+(for example `DaysTo`, `DateAdd`, `MonthsTo`, `YearAdd`, `Day`) are valid after
 the dot. Using a function whose first argument type differs, such as
-`Name.DateSub(...)` on a `String` field, is rejected during query translation.
+`Name.DaysTo(...)` on a `String` field, is rejected during query translation.
 
 A parenthesized expression can also be the receiver. The whole group becomes the
 first argument, so arithmetic over aggregates can be rounded or formatted with

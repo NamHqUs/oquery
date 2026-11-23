@@ -439,8 +439,7 @@ values are parameterized by the query pipeline.
 Calculated projections use a structured expression list rather than SQL text.
 Supported nodes are `field`, numeric `value`, `group`, and `function`
 (`COUNT`, `SUM`, `AVG`, `ROUND`, `NULLIF`,
-`DateSub`, `MonthSub`, `YearSub`, `DateAdd`, `MonthAdd`, `YearAdd`,
-`DateFormat`, `GETDATE`):
+`DaysTo`, `MonthAdd`, `YearAdd`, `DateAdd`, `DateFormat`, `GETDATE`):
 
 ```json
 {
@@ -518,7 +517,7 @@ Built-in date helpers use readable names while their templates use each
 provider's native SQL:
 
 ```csharp
-var daysBetween = new FunctionFieldDto("DateSub",
+var daysBetween = new FunctionFieldDto("DaysTo",
 [
     new FieldDto("InvoiceDate"),
     new FieldDto("PaidOn")
@@ -537,11 +536,11 @@ var monthLabel = new FunctionFieldDto("DateFormat",
 ]);
 ```
 
-`DateSub(startDate, endDate)` returns elapsed whole days;
-`MonthSub` and `YearSub` return calendar-boundary differences. `DateAdd`,
+`DaysTo(startDate, endDate)` returns completed days; `MonthsTo` and `YearsTo`
+return completed months and years. `DateAdd`,
 `MonthAdd`, and `YearAdd` add the specified number of units to a date.
 `DateFormat` is currently SQLite-specific. The provider-specific SQL remains internal; for
-example, `DateSub` uses `DATEDIFF(day, ...)` on SQL Server.
+example, `DaysTo` uses `DATEDIFF(day, ...)` on SQL Server.
 
 `FunctionProvider.GetFunctions()` exposes the registered definitions for
 applications that build a function-selection UI.
