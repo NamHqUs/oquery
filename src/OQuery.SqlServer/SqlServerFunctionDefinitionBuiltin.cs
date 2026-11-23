@@ -9,7 +9,7 @@ internal sealed class SqlServerFunctionDefinitionBuiltin : BuiltinSqlFunctions
     protected override string CurrentDateTimeSql => "GETDATE()";
 
     public override IEnumerable<SqlFunctionDefintion> CreateAllFunctions() =>
-        base.CreateAllFunctions().Append(GetDate()).Append(Round()).Append(ElapsedYears());
+        base.CreateAllFunctions().Append(GetDate()).Append(Round());
 
     private SqlFunctionDefintion GetDate() =>
         Create("GetDate", [], DataType.Datetime, "Returns the current date and time.", "GETDATE()");

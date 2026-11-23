@@ -20,6 +20,19 @@ internal sealed class Db2FunctionDefinition : BuiltinSqlFunctions
             "ROUND(CAST(100.0 AS DECIMAL(31, 15)) * COALESCE(MAX({1}), 0) " +
             "/ NULLIF(MAX({2}), 0), 2)");
 
+    // DB2 rejects an untyped parameter as the counted value (SQL0418N); casting it keeps the count unchanged.
+    protected override SqlFunctionDefintion CountIf() =>
+        Create("CountIf",
+            [new("expression", DataType.Number, 1), new("predicate", DataType.Boolean)],
+            DataType.Number,
+            "Counts related rows matching a predicate, or non-null expression values on matching rows.",
+            "COUNT(CASE WHEN {2} THEN CAST({1} AS INTEGER) END)", bindArgumentsFromEnd: true);
+
+    private SqlFunctionDefintion DatePart(string name, string function) =>
+        Create(name, [new("extractDate", DataType.Datetime)], DataType.Number,
+            $"Extracts the {name.ToLowerInvariant()} part from a date.",
+            $"{function}(CAST({{1}} AS DATE))");
+
     private SqlFunctionDefintion Round() =>
         Create("Round", [new("value", DataType.Number), new("digits", DataType.Number)],
             DataType.Number, "Rounds a number to the specified number of decimal places.",
@@ -34,12 +47,16 @@ internal sealed class Db2FunctionDefinition : BuiltinSqlFunctions
         "DATESUB", "DAYS(CAST({2} AS DATE)) - DAYS(CAST({1} AS DATE))",
         "Returns the number of elapsed whole days from startDate to endDate.");
 
+    protected override SqlFunctionDefintion Day() => DatePart("Day", "DAY");
+    protected override SqlFunctionDefintion Month() => DatePart("Month", "MONTH");
+    protected override SqlFunctionDefintion Year() => DatePart("Year", "YEAR");
+
     protected override SqlFunctionDefintion MonthSub() => DateDifference(
-        "MONTHSUB", "((YEAR({2}) - YEAR({1})) * 12 + MONTH({2}) - MONTH({1}))",
+        "MONTHSUB", "((YEAR(CAST({2} AS DATE)) - YEAR(CAST({1} AS DATE))) * 12 + MONTH(CAST({2} AS DATE)) - MONTH(CAST({1} AS DATE)))",
         "Returns the number of calendar-month boundaries from startDate to endDate.");
 
     protected override SqlFunctionDefintion YearSub() => DateDifference(
-        "YEARSUB", "(YEAR({2}) - YEAR({1}))",
+        "YEARSUB", "(YEAR(CAST({2} AS DATE)) - YEAR(CAST({1} AS DATE)))",
         "Returns the number of calendar-year boundaries from startDate to endDate.");
 
     protected override SqlFunctionDefintion DateAdd() => DateAdjustment(

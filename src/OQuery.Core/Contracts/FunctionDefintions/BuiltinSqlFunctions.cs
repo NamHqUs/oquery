@@ -52,6 +52,7 @@ public abstract class BuiltinSqlFunctions : IBuiltinSqlFunction
         Concat(),
         MonthKey(),
         YearsTo(),
+        ElapsedYears(),
         MonthsTo(),
         DaysTo(),
         YearsToNow(),

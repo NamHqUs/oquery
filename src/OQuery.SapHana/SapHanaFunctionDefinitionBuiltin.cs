@@ -22,9 +22,9 @@ internal sealed class SapHanaFunctionDefinitionBuiltin : BuiltinSqlFunctions
             [new("first", DataType.String), new("separator", DataType.String), new("last", DataType.String)],
             DataType.String, "Concatenates three text values.", "({1} || {2} || {3})");
 
-    protected override SqlFunctionDefintion Day() => CreateDatePart("DAYOFMONTH");
-    protected override SqlFunctionDefintion Month() => CreateDatePart("MONTH");
-    protected override SqlFunctionDefintion Year() => CreateDatePart("YEAR");
+    protected override SqlFunctionDefintion Day() => CreateDatePart("Day", "DAYOFMONTH");
+    protected override SqlFunctionDefintion Month() => CreateDatePart("Month", "MONTH");
+    protected override SqlFunctionDefintion Year() => CreateDatePart("Year", "YEAR");
 
     protected override SqlFunctionDefintion DateSub() => DateDifference(
         "DATESUB", "DAYS_BETWEEN({1}, {2})",
@@ -78,10 +78,10 @@ internal sealed class SapHanaFunctionDefinitionBuiltin : BuiltinSqlFunctions
             DataType.Number, "Returns the previous row's value in ascending order.",
             "LAG({1}, {2}) OVER (ORDER BY {3} ASC)");
 
-    private SqlFunctionDefintion CreateDatePart(string functionName) =>
-        Create(functionName, [new("extractDate", DataType.Datetime)], DataType.Number,
-            $"Extracts the {functionName.ToLowerInvariant()} part from a date.",
-            $"{functionName}({{1}})");
+    private SqlFunctionDefintion CreateDatePart(string name, string sqlFunction) =>
+        Create(name, [new("extractDate", DataType.Datetime)], DataType.Number,
+            $"Extracts the {name.ToLowerInvariant()} part from a date.",
+            $"{sqlFunction}({{1}})");
 
     private SqlFunctionDefintion DateDifference(string name, string template, string description) =>
         Create(name, [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],

@@ -57,7 +57,7 @@ internal sealed class CockroachFunctionDefinition : BuiltinSqlFunctions
     protected override SqlFunctionDefintion ElapsedYears() =>
         Create("ElapsedYears", [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
             DataType.Number, "Returns fractional years elapsed between two dates.",
-            "(EXTRACT(EPOCH FROM ({2} - {1})) / 31556952.0)");
+            "((CAST({2} AS DATE) - CAST({1} AS DATE)) / 365.2425)");
 
     protected override SqlFunctionDefintion Lag() =>
         Create("Lag", [new("expression", DataType.Number), new("offset", DataType.Number), new("orderBy", DataType.String)],

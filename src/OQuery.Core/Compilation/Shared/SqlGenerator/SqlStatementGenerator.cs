@@ -437,6 +437,9 @@ internal sealed class SqlStatementGenerator(ISqlDialect dialect)
             ? new FieldExpression(recursiveSourceAlias, field.MetaField)
             : item.Item;
         var expression = RenderExpression(projection);
+        // EXISTS is a predicate, not a value, so select lists need it converted to a 0/1 column.
+        if (projection is FunctionSqlExpression { Definition.RequiresContext: true })
+            expression = $"CASE WHEN {expression} THEN 1 ELSE 0 END";
         if (recursivePart)
             expression = dialect.RenderRecursiveProjection(new(
                 projection.Type,

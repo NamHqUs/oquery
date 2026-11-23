@@ -26,23 +26,23 @@ internal sealed class FirebirdFunctionDefinitionBuiltin : BuiltinSqlFunctions
         "Returns the number of elapsed whole days from startDate to endDate.");
 
     protected override SqlFunctionDefintion MonthSub() => DateDifference("MonthSub",
-        "((EXTRACT(YEAR FROM {2}) - EXTRACT(YEAR FROM {1})) * 12 + EXTRACT(MONTH FROM {2}) - EXTRACT(MONTH FROM {1}))",
+        "((EXTRACT(YEAR FROM CAST({2} AS DATE)) - EXTRACT(YEAR FROM CAST({1} AS DATE))) * 12 + EXTRACT(MONTH FROM CAST({2} AS DATE)) - EXTRACT(MONTH FROM CAST({1} AS DATE)))",
         "Returns the number of calendar-month boundaries from startDate to endDate.");
 
     protected override SqlFunctionDefintion YearSub() => DateDifference("YearSub",
-        "(EXTRACT(YEAR FROM {2}) - EXTRACT(YEAR FROM {1}))",
+        "(EXTRACT(YEAR FROM CAST({2} AS DATE)) - EXTRACT(YEAR FROM CAST({1} AS DATE)))",
         "Returns the number of calendar-year boundaries from startDate to endDate.");
 
     protected override SqlFunctionDefintion DateAdd() => DateAdjustment("DateAdd", "day",
-        "({1} + ({2} * INTERVAL '1 day'))",
+        "DATEADD(DAY, {2}, {1})",
         "Adds the specified number of days to a date or date-time.");
 
     protected override SqlFunctionDefintion MonthAdd() => DateAdjustment("MonthAdd", "month",
-        "({1} + ({2} * INTERVAL '1 month'))",
+        "DATEADD(MONTH, {2}, {1})",
         "Adds the specified number of months to a date or date-time.");
 
     protected override SqlFunctionDefintion YearAdd() => DateAdjustment("YearAdd", "year",
-        "({1} + ({2} * INTERVAL '1 year'))",
+        "DATEADD(YEAR, {2}, {1})",
         "Adds the specified number of years to a date or date-time.");
 
     protected override SqlFunctionDefintion IfNull() =>
@@ -58,7 +58,7 @@ internal sealed class FirebirdFunctionDefinitionBuiltin : BuiltinSqlFunctions
     protected override SqlFunctionDefintion Concat() =>
         Create("Concat",
             [new("first", DataType.String), new("separator", DataType.String), new("last", DataType.String)],
-            DataType.String, "Concatenates three text values.", "({1} || ' ' || {3})");
+            DataType.String, "Concatenates three text values.",             "({1} || CAST({2} AS VARCHAR(1024)) || {3})");
 
     protected override SqlFunctionDefintion MonthKey() =>
         Create("MonthKey", [new("value", DataType.Datetime)], DataType.String,
@@ -72,7 +72,7 @@ internal sealed class FirebirdFunctionDefinitionBuiltin : BuiltinSqlFunctions
     protected override SqlFunctionDefintion ElapsedYears() =>
         Create("ElapsedYears", [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
             DataType.Number, "Returns fractional years elapsed between two dates.",
-            "(EXTRACT(EPOCH FROM ({2} - {1})) / 31556952.0)");
+            "((CAST({2} AS DATE) - CAST({1} AS DATE)) / 365.2425)");
 
     protected override SqlFunctionDefintion Lag() =>
         Create("Lag", [new("expression", DataType.Number), new("offset", DataType.Number), new("orderBy", DataType.String)],
@@ -82,7 +82,7 @@ internal sealed class FirebirdFunctionDefinitionBuiltin : BuiltinSqlFunctions
     private SqlFunctionDefintion ExtractDatePart(string part) =>
         Create(part, [new("extractDate", DataType.Datetime)], DataType.Number,
             $"Extracts the {part.ToLowerInvariant()} part from a date.",
-            $"CAST(EXTRACT({part} FROM {{1}}) AS INTEGER)");
+            $"CAST(EXTRACT({part} FROM CAST({{1}} AS DATE)) AS INTEGER)");
 
     private SqlFunctionDefintion DateDifference(string name, string template, string description) =>
         Create(name, [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],

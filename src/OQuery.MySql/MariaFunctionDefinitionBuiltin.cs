@@ -28,12 +28,12 @@ internal sealed class MariaFunctionDefinitionBuiltin : BuiltinSqlFunctions
 
     protected override SqlFunctionDefintion MonthSub() => DateDifference(
         "MONTHSUB",
-        "TIMESTAMPDIFF(MONTH, {1}, {2})",
+        "((YEAR({2}) - YEAR({1})) * 12 + MONTH({2}) - MONTH({1}))",
         "Returns the number of calendar-month boundaries from startDate to endDate.");
 
     protected override SqlFunctionDefintion YearSub() => DateDifference(
         "YEARSUB",
-        "TIMESTAMPDIFF(YEAR, {1}, {2})",
+        "(YEAR({2}) - YEAR({1}))",
         "Returns the number of calendar-year boundaries from startDate to endDate.");
 
     protected override SqlFunctionDefintion DateAdd() => DateAdjustment(

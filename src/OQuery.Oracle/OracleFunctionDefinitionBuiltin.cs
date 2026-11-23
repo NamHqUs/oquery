@@ -18,6 +18,11 @@ internal sealed class OracleFunctionDefinitionBuiltin : BuiltinSqlFunctions
             "ROUND({1}, {2})");
 
     protected override SqlFunctionDefintion Day() => ExtractDatePart("DAY");
+
+    protected override SqlFunctionDefintion ElapsedYears() =>
+        Create("ElapsedYears", [new("startDate", DataType.Datetime), new("endDate", DataType.Datetime)],
+            DataType.Number, "Returns fractional years elapsed between two dates.",
+            "ROUND((CAST({2} AS DATE) - CAST({1} AS DATE)) / 365.2425, 10)");
     protected override SqlFunctionDefintion Month() => ExtractDatePart("MONTH");
     protected override SqlFunctionDefintion Year() => ExtractDatePart("YEAR");
 
