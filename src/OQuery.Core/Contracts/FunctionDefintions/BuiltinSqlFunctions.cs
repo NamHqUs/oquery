@@ -23,43 +23,51 @@ public abstract class BuiltinSqlFunctions : IBuiltinSqlFunction
     public virtual IEnumerable<SqlFunctionDefintion> CreateAllFunctions() =>
     [
         Count(),
-        CountOver(),
         Sum(),
-        SumOver(),
         Average(),
-        AverageOver(),
         Maximum(),
-        MaximumOver(),
         Minimum(),
+
+        CountOver(),
+        SumOver(),
+        AverageOver(),
+        MaximumOver(),
         MinimumOver(),
-        NullIf(),
-        Day(),
-        Month(),
-        Year(),
-        DateAdd(),
-        MonthAdd(),
-        YearAdd(),
+
         CountIf(),
         AverageIf(),
         SumIf(),
         MinimumIf(),
         MaximumIf(),
+
+        Day(),
+        Month(),
+        Year(),
+
+        DateAdd(),
+        MonthAdd(),
+        YearAdd(),
+
+        DaysTo(),
+        DaysToNow(),
+        MonthsTo(),
+        MonthsToNow(),
+        YearsTo(),
+        YearsToNow(),
+        
+        NullIf(),
         IfNull(),
+        Any(),
+        NotAny(),
+
         MedicalLossRatio(),
         Concat(),
         MonthKey(),
-        YearsTo(),
-        MonthsTo(),
-        DaysTo(),
-        YearsToNow(),
-        MonthsToNow(),
-        DaysToNow(),
+    
         Lag(),
         WindowSum(),
         Rank(),
         RowNumber(),
-        Any(),
-        NotAny()
     ];
 
     // Explicit implementations expose the builtins through the interface while dialects keep overriding them as protected.
