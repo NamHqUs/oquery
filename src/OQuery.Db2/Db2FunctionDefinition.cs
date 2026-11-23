@@ -1,6 +1,4 @@
 #pragma warning disable IDE0130
-using static OQuery.SqlFunctionDefintion;
-
 namespace OQuery;
 #pragma warning restore IDE0130
 

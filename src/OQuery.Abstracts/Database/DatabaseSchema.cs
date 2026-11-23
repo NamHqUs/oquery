@@ -1,6 +1,4 @@
 #nullable enable
-using System.Collections.Generic;
-
 namespace OQuery;
 
 public sealed record DatabaseSchema(

@@ -1,5 +1,4 @@
 using System.Data;
-using System.Globalization;
 
 #pragma warning disable IDE0130
 namespace OQuery;
