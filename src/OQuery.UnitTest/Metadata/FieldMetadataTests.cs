@@ -1,5 +1,5 @@
 using Microsoft.Data.Sqlite;
-namespace OQuery.UnitTest.Tests.Metadata;
+namespace OQuery.UnitTest.Metadata;
 
 [TestFixture]
 public sealed class FieldMetadataTests

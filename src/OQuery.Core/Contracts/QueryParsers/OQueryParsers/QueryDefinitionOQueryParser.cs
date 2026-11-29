@@ -139,7 +139,7 @@ public static class QueryDefinitionOQueryParser
             throw new FormatException(
                 $"[{block.Name}] has Join clauses, so its projection must start with an explicit Select clause.");
 
-        ConditionDefinition? filter = null;
+        var whereFilters = new List<ConditionDefinition>();
         var sorts = new List<SortDefinition>();
         int? pageSize = null;
         int? skip = null;
@@ -151,11 +151,8 @@ public static class QueryDefinitionOQueryParser
             switch (clause.Name)
             {
                 case "where":
-                    if (filter is not null)
-                        throw new FormatException(
-                            $"Multiple Where clauses are not allowed in [{block.Name}]. " +
-                            "Combine the conditions with AND or OR in one Where.");
-                    filter = QueryDefinitionJsonParser.ParseFilter(value);
+                    if (QueryDefinitionJsonParser.ParseFilter(value) is { } whereFilter)
+                        whereFilters.Add(whereFilter);
                     break;
                 case "sort":
                 case "order":
@@ -189,7 +186,7 @@ public static class QueryDefinitionOQueryParser
         var definition = new QueryDefinition(block.Entity)
         {
             Projections = ParseProjection(projection),
-            Filter = filter,
+            Filter = CombineWhereFilters(whereFilters),
             Sorts = sorts,
             Take = pageSize,
             Skip = skip,
@@ -198,6 +195,15 @@ public static class QueryDefinitionOQueryParser
         };
         return definition;
     }
+
+    // Each Where clause is one AND-ed conjunct. A single Where keeps its own tree so existing text is unchanged.
+    private static ConditionDefinition? CombineWhereFilters(IReadOnlyList<ConditionDefinition> filters)
+        => filters.Count switch
+        {
+            0 => null,
+            1 => filters[0],
+            _ => new ConditionDefinition(LogicalOperator.And, filters.ToArray<IConditionDefintion>())
+        };
 
     private static List<ProjectionDefinition> ParseProjection(string text)
     {

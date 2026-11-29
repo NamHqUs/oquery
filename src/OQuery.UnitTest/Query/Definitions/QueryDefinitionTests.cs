@@ -1,7 +1,7 @@
 using OQuery.QueryDefinitions.Parsers;
 using System.Text.Json;
 
-namespace OQuery.UnitTest.Tests.Query.Definitions;
+namespace OQuery.UnitTest.Query.Definitions;
 
 [TestFixture]
 internal sealed class QueryDefinitionTests

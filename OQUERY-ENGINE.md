@@ -169,7 +169,10 @@ Required invariants:
 - filters and sorts that reference an alias are applied only after that alias
   has been materialized;
 - source-only predicates remain eligible for pushdown before grouping or
-  window evaluation.
+  window evaluation;
+- every top-level `AND` conjunct of the query's Where clauses is classified
+  separately, so a multi-clause Where splits into base-query and alias-layer
+  predicates by the aliases each conjunct references.
 
 `SqlStatementGenerator.TryRenderProjectionLayers` calculates dependency
 levels, rejects alias cycles, separates source predicates from alias

@@ -58,7 +58,11 @@ internal static class OQueryableCreator
                 var alias = string.IsNullOrWhiteSpace(field.Alias)
                     ? field.ToText()
                     : field.Alias;
-                selection[alias] = field.Field;
+                // Wildcards are passed as strings so SelectVisitor expands them.
+                selection[alias] = field.Field is FieldDefinition { FieldName: var fieldName } &&
+                    (fieldName == "*" || fieldName.EndsWith(".*", StringComparison.Ordinal))
+                    ? fieldName
+                    : field.Field;
             }
 
             query = query.Select(selection);

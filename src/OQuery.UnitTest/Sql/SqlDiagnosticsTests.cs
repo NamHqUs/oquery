@@ -66,6 +66,31 @@ public sealed class SqlDiagnosticsTests
     }
 
     [Test]
+    public void OQueryWildcardWithRelationProjectionExpandsSourceFields()
+    {
+        var metadata = new MetadataProvider(
+        [
+            new Entity("Orders", [new Field("Id", "Id"), new Field("CustomerId", "CustomerId")],
+                Relations: [new Relation("Customer", "Customers", RelationType.Lookup, [new RelationItem("CustomerId", "Id")])]),
+            new Entity("Customers", [new Field("Id", "Id"), new Field("FirstName", "FirstName")])
+        ]);
+
+        using var connection = new SqlConnection();
+        using var db = new OQueryEngine(connection, metadata, new SqlServerDialect());
+
+        var sql = db.QueryOqr("Orders: *, Customer.FirstName").ToSql().CommandText;
+
+        Assert.That(sql, Does.Contain("[Id]"));
+        Assert.That(sql, Does.Contain("[CustomerId]"));
+        Assert.That(sql, Does.Contain("[Customer.FirstName]"));
+
+        var relationWildcardSql = db.QueryOqr("Orders: Customer.*, CustomerId").ToSql().CommandText;
+
+        Assert.That(relationWildcardSql, Does.Contain("[FirstName]"));
+        Assert.That(relationWildcardSql, Does.Contain("[CustomerId]"));
+    }
+
+    [Test]
     public void OQueryLineBreakProjectionWithCountIfAndAnyCompilesToGroupedSql()
     {
         var metadata = new MetadataProvider(

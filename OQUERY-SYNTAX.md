@@ -73,6 +73,16 @@ Products
 The select-all and source-context wildcard semantics are defined centrally in
 [OQUERY-ENGINE.md](./OQUERY-ENGINE.md).
 
+A wildcard can be combined with other projection items. `*` expands to the
+source's fields and `Relation.*` expands to the relation's fields under their
+own names (for example `FirstName`, not `Customer.FirstName`); other items
+are appended after the expanded fields:
+
+```text
+Orders: *, Customer.FirstName
+Orders: Customer.*, Total
+```
+
 Projection aliases use either whitespace or `as`:
 
 ```text
@@ -190,13 +200,31 @@ A query without joins keeps the header projection form, such as
 header projection without `Select` is rejected.
 
 
-Only one `Where` clause is allowed per query. Combine several conditions
-explicitly with `AND` or `OR` inside that single clause; a second `Where`
-line is a parse error:
+A query may have several `Where` clauses. Each clause is one condition, and all
+clauses are combined with `AND`. Inside a single clause, combine conditions
+explicitly with `AND` or `OR`; `OR` binds only within its own clause:
 
 ```text
 Where Status = <Completed> AND Quantity > <10> OR IsActive = <true>
 ```
+
+```text
+Where Name = <abc> OR CountAlias > <3>
+Where CountAlias >= <2>
+```
+
+The second line means `(Name = 'abc' OR CountAlias > 3) AND CountAlias >= 2`.
+
+The engine places each `AND` conjunct by what it references:
+
+- a conjunct that references only source fields is applied before projection
+  and grouping, in the base query `WHERE`;
+- a conjunct that references a projection alias (for example `CountAlias`) is
+  applied after that alias is materialized, in a wrapping query over the
+  projected result. Such a wrapper is created only when needed.
+
+A `Where` that mixes source and alias conditions with `OR` is one conjunct and
+is therefore applied in the wrapping query as a whole.
 
 Numeric constants may also be written without angle brackets. The parser
 interprets both `2` and `<2>` as the numeric value `2`:

@@ -1,4 +1,4 @@
-namespace OQuery.UnitTest.Tests.Metadata;
+namespace OQuery.UnitTest.Metadata;
 
 [TestFixture]
 public sealed class MetadataFieldPermissionTests
