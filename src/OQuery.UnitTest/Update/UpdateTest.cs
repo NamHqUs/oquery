@@ -90,7 +90,7 @@ public sealed class UpdateTest
         using var connection = OpenSeededConnection();
         using var db = new OQueryEngine(connection, CreateMetadata(), new SqliteDialect());
 
-        var affected = db.UpdateOqr("""
+        var affected = db.Update("""
             Sellers:
             Where Department.Name = <HR>
             Update
@@ -109,7 +109,7 @@ public sealed class UpdateTest
         using var db = new OQueryEngine(connection, CreateMetadata(), new SqliteDialect());
 
         Assert.That(
-            () => db.UpdateOqr("""
+            () => db.Update("""
                 Sellers:
                 Where Id = 1
                 Update

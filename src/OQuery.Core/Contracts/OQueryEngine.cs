@@ -59,7 +59,7 @@ public class OQueryEngine(
     /// <summary>
     /// Runs the Update clause of an OQuery text against the rows selected by its Where clause.
     /// </summary>
-    public int UpdateOqr(string oqr, bool confirmMultipleRows = false)
+    public int Update(string oqr, bool confirmMultipleRows = false)
         => Update(QueryDefinitionOQueryParser.ParseUpdate(oqr), confirmMultipleRows);
 
     /// <summary>Runs an Update statement against the rows selected by its Filter, Joins and Contexts.</summary>
