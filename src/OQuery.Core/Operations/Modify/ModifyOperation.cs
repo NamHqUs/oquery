@@ -32,7 +32,7 @@ internal abstract class ModifyOperation(
 
     protected abstract string RenderStatement(KeyedWriteParts parts);
 
-    public ModifyPlan Compile(
+    public IReadOnlyList<ModifyPlan> Compile(
         IEntity root,
         Func<IReadOnlyList<string>, Expression> keyQuery,
         IReadOnlyDictionary<string, object?> input)
@@ -40,12 +40,18 @@ internal abstract class ModifyOperation(
         if (!SqlDialect.SupportsUpdate)
             throw new NotSupportedException($"The selected SQL dialect does not support {Name}.");
 
-        var target = OperationTarget.Resolve(MetaProvider, root, FieldPaths(input));
+        return OperationTarget.ResolveAll(MetaProvider, root, FieldPaths(input))
+            .Select(target => CompileTarget(target, keyQuery, input))
+            .ToArray();
+    }
+
+    private ModifyPlan CompileTarget(
+        OperationTarget target,
+        Func<IReadOnlyList<string>, Expression> keyQuery,
+        IReadOnlyDictionary<string, object?> input)
+    {
         var resolver = new QueryCompilationResolver(MetaProvider, functionProvider, SqlDialect, new CompilationState());
         var keyTable = (TableExpression)new QueryVisitor(resolver).Visit(keyQuery(target.KeyPaths));
-
-        if (keyTable.SqlWhere.Count == 0)
-            throw new InvalidOperationException($"{Name} requires a Where clause to select the rows it changes.");
 
         var keyAliases = keyTable.ProjectionItems.Select(item => item.Alias).ToArray();
         if (keyAliases.Length != target.KeyFields.Count)
@@ -58,7 +64,10 @@ internal abstract class ModifyOperation(
                 KeyAlias: keyAliases[index]))
             .ToArray();
 
-        var assignments = BuildAssignments(resolver, target, input);
+        var targetInput = input
+            .Where(pair => target.Fields.ContainsKey(pair.Key))
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+        var assignments = BuildAssignments(resolver, target, targetInput);
         var generator = new SqlStatementGenerator(SqlDialect);
         var parts = generator.CreateKeyedWrite(
             keyTable,
@@ -67,9 +76,22 @@ internal abstract class ModifyOperation(
             string.Join(", ", assignments.Select(assignment => $"{assignment.ColumnSql} = {assignment.ValueSql}")));
 
         return new ModifyPlan(
-            generator.RenderKeyCount(keyTable),
+            target.Entity.Name,
             RenderStatement(parts),
-            resolver.DbParameters.ToArray());
+            resolver.DbParameters.ToArray(),
+            ConfirmationReasons(target, keyTable));
+    }
+
+    // Confirmation is structural, not based on a row count: a write without a Where can change
+    // every row of its target, and a collection relation changes rows under each matched parent.
+    private static IReadOnlyList<string> ConfirmationReasons(OperationTarget target, TableExpression keyTable)
+    {
+        var reasons = new List<string>();
+        if (keyTable.SqlWhere.Count == 0)
+            reasons.Add($"There is no Where clause, so every row of '{target.Entity.Name}' changes.");
+        if (target.IsCollection)
+            reasons.Add($"'{target.RelationPath}' is a collection relation, so rows of '{target.Entity.Name}' change for each matched parent.");
+        return reasons;
     }
 
     protected string QuoteColumn(Field field)

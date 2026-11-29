@@ -19,13 +19,13 @@ public sealed class UpdateTest : UpdateTestBase
     }
 
     [Test]
-    public void RelationPathUpdateTargetsChildRowsOfMatchingParents()
+    public void CollectionRelationUpdateRequiresConfirmationAndChangesChildRows()
     {
         var query = _db.Query("Sellers").Where(seller => seller["Department.Name"] == "HR");
         var values = new Dictionary<string, object?> { ["Members.Salary"] = 999 };
 
-        var ex = Assert.Throws<MultiRowUpdateConfirmationRequiredException>(() => query.Update(values));
-        Assert.That(ex!.RowCount, Is.EqualTo(3));
+        var ex = Assert.Throws<UpdateConfirmationRequiredException>(() => query.Update(values));
+        Assert.That(ex!.Reasons.Single(), Does.Contain("'Members' is a collection relation"));
         Assert.That(ReadScalars<int>(Connection, "SELECT Salary FROM Members ORDER BY Id"),
             Is.EqualTo(new[] { 100, 200, 300, 400 }));
 
@@ -35,25 +35,73 @@ public sealed class UpdateTest : UpdateTestBase
     }
 
     [Test]
-    public void SingleRelationRowUpdateDoesNotRequireConfirmation()
+    public void CollectionRelationUpdateRequiresConfirmationEvenForOneChildRow()
     {
-        var affected = _db.Query("Sellers")
-            .Where(seller => seller["Id"] == 3)
-            .Update(new Dictionary<string, object?> { ["Members.Salary"] = 500 });
+        var query = _db.Query("Sellers").Where(seller => seller["Id"] == 3);
+        var values = new Dictionary<string, object?> { ["Members.Salary"] = 500 };
 
-        Assert.That(affected, Is.EqualTo(1));
+        Assert.Throws<UpdateConfirmationRequiredException>(() => query.Update(values));
+        Assert.That(ReadScalars<int>(Connection, "SELECT Salary FROM Members ORDER BY Id"),
+            Is.EqualTo(new[] { 100, 200, 300, 400 }));
+
+        Assert.That(query.Update(values, confirmMultipleRows: true), Is.EqualTo(1));
         Assert.That(ReadScalars<int>(Connection, "SELECT Salary FROM Members ORDER BY Id"),
             Is.EqualTo(new[] { 100, 200, 300, 500 }));
     }
 
     [Test]
-    public void UpdateWithoutWhereIsRejected()
+    public void MultiTargetUpdateChangesRootAndLookupWithoutConfirmation()
     {
-        Assert.That(
-            () => _db.Query("Sellers").Update(new Dictionary<string, object?> { ["Name"] = "X" }),
-            Throws.InvalidOperationException.With.Message.Contains("requires a Where clause"));
+        var affected = _db.Query("Sellers")
+            .Where(seller => seller["Id"] == 2)
+            .Update(new Dictionary<string, object?> { ["Name"] = "Test", ["Manager.Age"] = 123 });
+
+        Assert.That(affected, Is.EqualTo(2));
+        Assert.That(ReadScalars<string>(Connection, "SELECT Name FROM Sellers ORDER BY Id"),
+            Is.EqualTo(new[] { "Ann", "Test", "Cy" }));
+        Assert.That(ReadScalars<int>(Connection, "SELECT Age FROM Managers ORDER BY Id"),
+            Is.EqualTo(new[] { 123, 50 }));
+    }
+
+    [Test]
+    public void MultiTargetUpdateRollsBackEveryTargetWhenOneFails()
+    {
+        var query = _db.Query("Sellers").Where(seller => seller["Id"] == 2);
+        var values = new Dictionary<string, object?> { ["Name"] = "Test", ["Manager.Age"] = null };
+
+        Assert.That(() => query.Update(values), Throws.Exception);
+
         Assert.That(ReadScalars<string>(Connection, "SELECT Name FROM Sellers ORDER BY Id"),
             Is.EqualTo(new[] { "Ann", "Ben", "Cy" }));
+        Assert.That(ReadScalars<int>(Connection, "SELECT Age FROM Managers ORDER BY Id"),
+            Is.EqualTo(new[] { 40, 50 }));
+    }
+
+    [Test]
+    public void UpdateWithoutWhereRequiresConfirmation()
+    {
+        var query = _db.Query("Sellers");
+        var values = new Dictionary<string, object?> { ["Name"] = "X" };
+
+        var ex = Assert.Throws<UpdateConfirmationRequiredException>(() => query.Update(values));
+        Assert.That(ex!.Reasons.Single(), Does.Contain("There is no Where clause"));
+        Assert.That(ReadScalars<string>(Connection, "SELECT Name FROM Sellers ORDER BY Id"),
+            Is.EqualTo(new[] { "Ann", "Ben", "Cy" }));
+
+        Assert.That(query.Update(values, confirmMultipleRows: true), Is.EqualTo(3));
+        Assert.That(ReadScalars<string>(Connection, "SELECT Name FROM Sellers ORDER BY Id"),
+            Is.EqualTo(new[] { "X", "X", "X" }));
+    }
+
+    [Test]
+    public void UpdateWithoutWhereOnLookupRequiresConfirmation()
+    {
+        var ex = Assert.Throws<UpdateConfirmationRequiredException>(() =>
+            _db.Query("Sellers").Update(new Dictionary<string, object?> { ["Manager.Age"] = 1 }));
+
+        Assert.That(ex!.Reasons.Single(), Does.Contain("There is no Where clause"));
+        Assert.That(ReadScalars<int>(Connection, "SELECT Age FROM Managers ORDER BY Id"),
+            Is.EqualTo(new[] { 40, 50 }));
     }
 
     [Test]
@@ -69,6 +117,24 @@ public sealed class UpdateTest : UpdateTestBase
         Assert.That(affected, Is.EqualTo(3));
         Assert.That(ReadScalars<int>(Connection, "SELECT Salary FROM Members ORDER BY Id"),
             Is.EqualTo(new[] { 999, 999, 999, 400 }));
+    }
+
+    [Test]
+    public void OQueryMultiTargetUpdateChangesRootAndLookupInOneTransaction()
+    {
+        var affected = _db.Update("""
+            Sellers: *, Manager.Name
+            Where Id = 2
+            Update
+              Name = <Test>
+              Manager.Age = 123
+            """);
+
+        Assert.That(affected, Is.EqualTo(2));
+        Assert.That(ReadScalars<string>(Connection, "SELECT Name FROM Sellers ORDER BY Id"),
+            Is.EqualTo(new[] { "Ann", "Test", "Cy" }));
+        Assert.That(ReadScalars<int>(Connection, "SELECT Age FROM Managers ORDER BY Id"),
+            Is.EqualTo(new[] { 123, 50 }));
     }
 
     [Test]

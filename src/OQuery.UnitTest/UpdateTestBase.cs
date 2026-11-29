@@ -2,7 +2,7 @@ using System.Data;
 
 namespace OQuery.UnitTest;
 
-// Update tests own their Sellers, Departments and Members tables and reseed them before every test.
+// Update tests own their Sellers, Departments, Managers and Members tables and reseed them before every test.
 public abstract class UpdateTestBase(DbTarget target) : TestBase(target)
 {
     private sealed record SeedTable(string Name, (string Column, string Type)[] Columns, object[][] Rows);
@@ -12,9 +12,12 @@ public abstract class UpdateTestBase(DbTarget target) : TestBase(target)
         new("Departments",
             [("Id", "INT NOT NULL PRIMARY KEY"), ("Name", "VARCHAR(50) NOT NULL")],
             [[1, "HR"], [2, "IT"]]),
+        new("Managers",
+            [("Id", "INT NOT NULL PRIMARY KEY"), ("Name", "VARCHAR(50) NOT NULL"), ("Age", "INT NOT NULL")],
+            [[1, "Mia", 40], [2, "Noah", 50]]),
         new("Sellers",
-            [("Id", "INT NOT NULL PRIMARY KEY"), ("Name", "VARCHAR(50) NOT NULL"), ("DepartmentId", "INT NOT NULL")],
-            [[1, "Ann", 1], [2, "Ben", 1], [3, "Cy", 2]]),
+            [("Id", "INT NOT NULL PRIMARY KEY"), ("Name", "VARCHAR(50) NOT NULL"), ("DepartmentId", "INT NOT NULL"), ("ManagerId", "INT NOT NULL")],
+            [[1, "Ann", 1, 1], [2, "Ben", 1, 1], [3, "Cy", 2, 2]]),
         new("Members",
             [("Id", "INT NOT NULL PRIMARY KEY"), ("SellerId", "INT NOT NULL"), ("Salary", "INT NOT NULL")],
             [[10, 1, 100], [11, 1, 200], [12, 2, 300], [13, 3, 400]])
@@ -23,16 +26,20 @@ public abstract class UpdateTestBase(DbTarget target) : TestBase(target)
     private static readonly Entity[] UpdateEntities =
     [
         new Entity("Sellers",
-            [new Field("Id", "Id"), new Field("Name", "Name"), new Field("DepartmentId", "DepartmentId")],
+            [new Field("Id", "Id"), new Field("Name", "Name"), new Field("DepartmentId", "DepartmentId"), new Field("ManagerId", "ManagerId")],
             DbTable: "Sellers",
             Relations:
             [
                 new Relation("Department", "Departments", RelationType.Lookup, [new RelationItem("DepartmentId", "Id")]),
+                new Relation("Manager", "Managers", RelationType.Lookup, [new RelationItem("ManagerId", "Id")]),
                 new Relation("Members", "Members", RelationType.Collection, [new RelationItem("Id", "SellerId")])
             ]),
         new Entity("Departments",
             [new Field("Id", "Id"), new Field("Name", "Name")],
             DbTable: "Departments"),
+        new Entity("Managers",
+            [new Field("Id", "Id"), new Field("Name", "Name"), new Field("Age", "Age")],
+            DbTable: "Managers"),
         new Entity("Members",
             [new Field("Id", "Id"), new Field("SellerId", "SellerId"), new Field("Salary", "Salary")],
             DbTable: "Members")

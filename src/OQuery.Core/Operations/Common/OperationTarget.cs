@@ -10,6 +10,7 @@ namespace OQuery.Operations.Common;
 internal sealed record OperationTarget(
     IEntity Entity,
     string? RelationPath,
+    bool IsCollection,
     IReadOnlyList<string> KeyFields,
     IReadOnlyDictionary<string, Field> Fields)
 {
@@ -18,7 +19,11 @@ internal sealed record OperationTarget(
         .Select(key => RelationPath is null ? key : $"{RelationPath}.{key}")
         .ToArray();
 
-    public static OperationTarget Resolve(
+    /// <summary>
+    /// Groups the field paths by relation path, one target per entity. A single write can
+    /// therefore change the root and several related entities.
+    /// </summary>
+    public static IReadOnlyList<OperationTarget> ResolveAll(
         IMetadataProvider metaProvider,
         IEntity root,
         IReadOnlyCollection<string> fieldPaths)
@@ -26,26 +31,29 @@ internal sealed record OperationTarget(
         if (fieldPaths.Count == 0)
             throw new ArgumentException("At least one field is required.", nameof(fieldPaths));
 
-        var relationPaths = fieldPaths
-            .Select(SplitPath)
-            .Select(parts => parts.RelationPath)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+        return fieldPaths
+            .GroupBy(path => SplitPath(path).RelationPath, StringComparer.OrdinalIgnoreCase)
+            .Select(group => ResolveOne(metaProvider, root, group.Key, group.ToArray()))
             .ToArray();
-        if (relationPaths.Length != 1)
-            throw new ArgumentException(
-                "All fields in one write operation must belong to the same entity.",
-                nameof(fieldPaths));
+    }
 
-        var relationPath = relationPaths[0];
+    private static OperationTarget ResolveOne(
+        IMetadataProvider metaProvider,
+        IEntity root,
+        string? relationPath,
+        IReadOnlyCollection<string> fieldPaths)
+    {
         if (relationPath?.Contains('.') == true)
             throw new NotSupportedException(
                 $"Write operations support root fields or one relation hop; '{relationPath}' is deeper.");
 
         IEntity entity = root;
+        var isCollection = false;
         if (relationPath is not null)
         {
             var relation = root.GetRelation(relationPath);
             entity = metaProvider.GetEntity(relation.RefEntity);
+            isCollection = relation.Type == RelationType.Collection;
         }
 
         var fields = fieldPaths.ToDictionary(
@@ -53,7 +61,7 @@ internal sealed record OperationTarget(
             path => metaProvider.GetField(entity, SplitPath(path).FieldName),
             StringComparer.OrdinalIgnoreCase);
 
-        return new OperationTarget(entity, relationPath, ResolveKeyFields(metaProvider, entity), fields);
+        return new OperationTarget(entity, relationPath, isCollection, ResolveKeyFields(metaProvider, entity), fields);
     }
 
     private static IReadOnlyList<string> ResolveKeyFields(IMetadataProvider metaProvider, IEntity entity)

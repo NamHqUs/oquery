@@ -182,21 +182,38 @@ class OQueryProvider(
         IReadOnlyDictionary<string, object?> values,
         bool confirmMultipleRows)
     {
-        var plan = CompileModify(new UpdateOperation(metaProvider, functionProvider, sqlDialect), source, values);
-        var targetCount = Convert.ToInt64(ExecuteScalarSql(plan.CountSql, plan.Parameters));
-        if (targetCount == 0)
-            return 0;
-        if (targetCount > 1 && !confirmMultipleRows)
-            throw new MultiRowUpdateConfirmationRequiredException(targetCount);
+        var plans = CompileModify(new UpdateOperation(metaProvider, functionProvider, sqlDialect), source, values);
+        var reasons = plans.SelectMany(plan => plan.ConfirmationReasons).ToArray();
+        if (reasons.Length > 0 && !confirmMultipleRows)
+            throw new UpdateConfirmationRequiredException(reasons);
 
-        using var cmd = CreateDbCommand(plan.StatementSql, plan.Parameters);
-        return cmd.ExecuteNonQuery();
+        return ExecuteInTransaction(plans);
+    }
+
+    // Every target statement runs in one transaction: if one fails, the whole update is rolled back.
+    private int ExecuteInTransaction(IReadOnlyList<ModifyPlan> plans)
+    {
+        if (dbConnection.State != ConnectionState.Open)
+            dbConnection.Open();
+
+        using var transaction = dbConnection.BeginTransaction();
+        var affectedRows = 0;
+        foreach (var plan in plans)
+        {
+            using var cmd = CreateDbCommand(plan.StatementSql, plan.Parameters);
+            cmd.Transaction = transaction;
+            affectedRows += cmd.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        return affectedRows;
     }
 
     public string ToUpdateSql(Expression source, IReadOnlyDictionary<string, object?> values)
-        => CompileModify(new UpdateOperation(metaProvider, functionProvider, sqlDialect), source, values).StatementSql;
+        => string.Join(";\n\n", CompileModify(new UpdateOperation(metaProvider, functionProvider, sqlDialect), source, values)
+            .Select(plan => plan.StatementSql));
 
-    private ModifyPlan CompileModify(
+    private IReadOnlyList<ModifyPlan> CompileModify(
         ModifyOperation operation,
         Expression source,
         IReadOnlyDictionary<string, object?> input)
@@ -204,12 +221,6 @@ class OQueryProvider(
             Entity,
             paths => FluentQueryExtensions.Select(CreateQuery(source), paths.ToArray()).Expression,
             input);
-
-    private object? ExecuteScalarSql(string sql, IEnumerable<DbParameter> parameters)
-    {
-        using var cmd = CreateDbCommand(sql, parameters);
-        return cmd.ExecuteScalar();
-    }
 
     public string GetQueryText(Expression expression)
     {

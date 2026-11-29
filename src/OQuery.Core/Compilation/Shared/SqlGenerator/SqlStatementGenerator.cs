@@ -36,15 +36,6 @@ internal sealed class SqlStatementGenerator(ISqlDialect dialect)
     }
 
     /// <summary>
-    /// Counts the rows a key query selects.
-    /// </summary>
-    public string RenderKeyCount(TableExpression keyQuery)
-    {
-        var (prefix, subquery) = RenderKeySource(keyQuery);
-        return $"{prefix}SELECT COUNT(1)\nFROM {dialect.RenderDerivedTable(subquery, dialect.QuoteIdentifier(KeyAlias))}";
-    }
-
-    /// <summary>
     /// Builds the parts a dialect needs to write the target rows whose key columns match the
     /// rows selected by the key query. Each key pair is (target column, key alias).
     /// </summary>

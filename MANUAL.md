@@ -689,14 +689,24 @@ Update
   Name = <Updated Name>
 ```
 
+The same change in OQuery text, with one statement that changes both the root and a related entity:
+
+```
+Sellers: *, Manager.Name
+Where Id = 2
+Update
+  Name = <Test>
+  Manager.Age = 123
+```
+
 Rules:
 
-- **Where is required.** An update without a `Where` throws `InvalidOperationException`, so a whole table is never changed by accident.
-- **Root fields and one relation hop.** `Name` changes the root entity. `Members.Salary` changes the related `Members` rows of the parents that the `Where` selects. Deeper paths throw `NotSupportedException`.
+- **One statement, one transaction.** Each entity that receives assignments gets its own `UPDATE`, and all of them run in one transaction. If any fails, every change is rolled back. The return value is the total number of rows changed.
+- **Root fields and one relation hop.** `Name` changes the root entity. `Manager.Age` changes the related `Manager` row. `Members.Salary` changes the related `Members` rows of the parents that the `Where` selects. Deeper paths throw `NotSupportedException`.
 - **Keys.** Target rows are matched by the entity's `PrimaryKey` (set on `Entity`), or by an `Id` field when no primary key is declared.
-- **Multi-row confirmation.** If more than one row would change, `Update` throws `MultiRowUpdateConfirmationRequiredException` with `RowCount`. Pass `confirmMultipleRows: true` after the user confirms. A single-row update needs no confirmation.
+- **Confirmation is structural.** An update needs `confirmMultipleRows: true` when it has no `Where` (every row of the target changes), or when it assigns a collection relation (rows change under each matched parent, even for one parent). Otherwise, no confirmation is needed. Without confirmation, `Update` throws `UpdateConfirmationRequiredException` with `Reasons` and changes nothing.
 - **Values are parameters.** Text values in OQuery must be wrapped in angle brackets, e.g. `<abc>`. Numbers, `true`, `false`, and `null` are unquoted.
-- `ToUpdateSql(values)` returns the statement without running it.
+- `ToUpdateSql(values)` returns the statements without running them.
 
 ## SQL diagnostics
 
