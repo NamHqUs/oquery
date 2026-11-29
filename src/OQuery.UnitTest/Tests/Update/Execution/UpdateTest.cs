@@ -84,7 +84,7 @@ public sealed class UpdateTest : UpdateTestBase
         var values = new Dictionary<string, object?> { ["Name"] = "X" };
 
         var ex = Assert.Throws<UpdateConfirmationRequiredException>(() => query.Update(values));
-        Assert.That(ex!.Reasons.Single(), Does.Contain("There is no Where clause"));
+        Assert.That(ex!.Reasons.Single(), Does.Contain("No Where clause"));
         Assert.That(ReadScalars<string>(Connection, "SELECT Name FROM Sellers ORDER BY Id"),
             Is.EqualTo(new[] { "Ann", "Ben", "Cy" }));
 
@@ -99,9 +99,18 @@ public sealed class UpdateTest : UpdateTestBase
         var ex = Assert.Throws<UpdateConfirmationRequiredException>(() =>
             _db.Query("Sellers").Update(new Dictionary<string, object?> { ["Manager.Age"] = 1 }));
 
-        Assert.That(ex!.Reasons.Single(), Does.Contain("There is no Where clause"));
+        Assert.That(ex!.Reasons.Single(), Does.Contain("No Where clause"));
         Assert.That(ReadScalars<int>(Connection, "SELECT Age FROM Managers ORDER BY Id"),
             Is.EqualTo(new[] { 40, 50 }));
+    }
+
+    [Test]
+    public void UpdateWithoutWhereOnSameEntityTwiceReportsReasonOnce()
+    {
+        var ex = Assert.Throws<UpdateConfirmationRequiredException>(() =>
+            _db.Query("Sellers").Update(new Dictionary<string, object?> { ["Name"] = "X", ["Mentor.Name"] = "Y" }));
+
+        Assert.That(ex!.Reasons.Single(), Does.Contain("No Where clause"));
     }
 
     [Test]

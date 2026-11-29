@@ -183,7 +183,7 @@ class OQueryProvider(
         bool confirmMultipleRows)
     {
         var plans = CompileModify(new UpdateOperation(metaProvider, functionProvider, sqlDialect), source, values);
-        var reasons = plans.SelectMany(plan => plan.ConfirmationReasons).ToArray();
+        var reasons = plans.SelectMany(plan => plan.ConfirmationReasons).Distinct().ToArray();
         if (reasons.Length > 0 && !confirmMultipleRows)
             throw new UpdateConfirmationRequiredException(reasons);
 

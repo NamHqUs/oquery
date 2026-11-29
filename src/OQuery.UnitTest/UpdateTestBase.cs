@@ -32,6 +32,7 @@ public abstract class UpdateTestBase(DbTarget target) : TestBase(target)
             [
                 new Relation("Department", "Departments", RelationType.Lookup, [new RelationItem("DepartmentId", "Id")]),
                 new Relation("Manager", "Managers", RelationType.Lookup, [new RelationItem("ManagerId", "Id")]),
+                new Relation("Mentor", "Sellers", RelationType.Lookup, [new RelationItem("ManagerId", "Id")]),
                 new Relation("Members", "Members", RelationType.Collection, [new RelationItem("Id", "SellerId")])
             ]),
         new Entity("Departments",

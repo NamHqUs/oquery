@@ -88,9 +88,9 @@ internal abstract class ModifyOperation(
     {
         var reasons = new List<string>();
         if (keyTable.SqlWhere.Count == 0)
-            reasons.Add($"There is no Where clause, so every row of '{target.Entity.Name}' changes.");
+            reasons.Add($"No Where clause: every row of '{target.Entity.Name}' will be updated.");
         if (target.IsCollection)
-            reasons.Add($"'{target.RelationPath}' is a collection relation, so rows of '{target.Entity.Name}' change for each matched parent.");
+            reasons.Add($"'{target.RelationPath}' is a collection relation: each matched parent updates all of its related '{target.Entity.Name}' rows.");
         return reasons;
     }
 
