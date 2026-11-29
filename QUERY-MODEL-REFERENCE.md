@@ -13,7 +13,7 @@ The model types are defined under
 shared condition, field, and join types sit at the root, and query-only types
 sit under `QueryStatements`. Update statements are under `UpdateStatements`.
 JSON conversion is implemented by
-[`QueryDefinitionJsonParser`](./src/OQuery.Core/Contracts/QueryParsers/JsonParsers/QueryDefinitionJsonParser.cs).
+[`QueryDefinitionJsonParser`](./src/OQuery.Core/Contracts/StatementParsers/JsonParsers/StatementJsonParser.cs).
 
 ## 1. Top-level query definition
 
