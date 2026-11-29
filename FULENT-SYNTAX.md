@@ -207,7 +207,7 @@ recursive CTE and projection-layer shapes used by OQuery text.
 - Use logical entity, field, and relation names.
 - Keep physical table/schema names in metadata and generated SQL.
 - Use `Recursive(relationName)` for self-referencing collection relations.
-- Use `QueryOqr` or `QueryDefinition` for named contexts and context
+- Use `QueryOqr` or `QueryStatement` for named contexts and context
   dependencies.
 - Execute through the query provider so dialect translation, parameters,
   projection dependencies, and metadata authorization remain centralized.

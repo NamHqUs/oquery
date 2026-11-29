@@ -132,12 +132,12 @@ class ClauseVisitor(QueryCompilationResolver queryContext)
                 entry.Key);
         }).ToList();
 
-        var definition = new QueryDefinition(sourceEntity.Name)
+        var definition = new QueryStatement(sourceEntity.Name)
         {
             Projections = projections,
-            Contexts = new Dictionary<string, QueryDefinitionBase>(StringComparer.OrdinalIgnoreCase)
+            Contexts = new Dictionary<string, QueryStatementBase>(StringComparer.OrdinalIgnoreCase)
             {
-                [contextName] = new QueryDefinitionBase(sourceEntity.Name)
+                [contextName] = new QueryStatementBase(sourceEntity.Name)
                 {
                     Projections =
                     [

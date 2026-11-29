@@ -7,12 +7,12 @@ namespace OQuery.Compilation.Visitors;
 
 internal sealed class ContextBinding(
     string name,
-    QueryDefinitionBase query,
+    QueryStatementBase query,
     JoinDefinition relation,
     bool isEntity = false)
 {
     public string Name { get; } = name;
-    public QueryDefinitionBase Query { get; } = query;
+    public QueryStatementBase Query { get; } = query;
     public string? Alias => relation.Alias;
     public IConditionDefintion? Condition => relation.Condition;
     public QueryJoinType JoinType => relation.JoinType ?? QueryJoinType.Left;
@@ -21,7 +21,7 @@ internal sealed class ContextBinding(
 
 internal sealed class QueryDefinitionVisitor(QueryCompilationResolver queryContext)
 {
-    public TableExpression Eval(QueryDefinition definition)
+    public TableExpression Eval(QueryStatement definition)
     {
         var definitions = new Dictionary<string, ContextBinding>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, query) in definition.Contexts ?? [])
@@ -49,7 +49,7 @@ internal sealed class QueryDefinitionVisitor(QueryCompilationResolver queryConte
                 var entity = queryContext.GetEntity(relation.RefContext);
                 return new ContextBinding(
                     entity.Name,
-                    new QueryDefinitionBase(entity.Name),
+                    new QueryStatementBase(entity.Name),
                     relation,
                     isEntity: true);
             })
@@ -163,7 +163,7 @@ internal sealed class QueryDefinitionVisitor(QueryCompilationResolver queryConte
     }
 
     private bool TryBuildRecursiveQuery(
-        QueryDefinitionBase definition,
+        QueryStatementBase definition,
         IReadOnlyDictionary<string, ContextBinding> definitions,
         IReadOnlyList<ContextBinding> contexts,
         out TableExpression query)
@@ -201,7 +201,7 @@ internal sealed class QueryDefinitionVisitor(QueryCompilationResolver queryConte
             queryProjections.Add(new ProjectionDefinition(new FieldDefinition(fieldName), fieldName));
         }
 
-        var anchorDefinition = new QueryDefinition(definition.Entity)
+        var anchorDefinition = new QueryStatement(definition.Entity)
         {
             Projections = (definition.Projections ?? [])
                 .Select(projection => ContainsContextReference(projection, context.Name, context.Alias)
@@ -274,7 +274,7 @@ internal sealed class QueryDefinitionVisitor(QueryCompilationResolver queryConte
     }
 
     private bool BuildRecursiveShorthandQuery(
-        QueryDefinitionBase definition,
+        QueryStatementBase definition,
         ContextBinding context,
         IReadOnlyDictionary<string, ContextBinding> definitions,
         out TableExpression query)
@@ -297,7 +297,7 @@ internal sealed class QueryDefinitionVisitor(QueryCompilationResolver queryConte
             cteFields.Select(field =>
                 new ProjectionDefinition(new FieldDefinition(field.Name), field.Name)));
         var cteEntity = new Entity(context.Name, cteFields, DbTable: context.Name);
-        var anchorDefinition = new QueryDefinition(context.Query.Entity)
+        var anchorDefinition = new QueryStatement(context.Query.Entity)
         {
             Projections = cteFields
                 .Select(field => new ProjectionDefinition(new FieldDefinition(field.Name), field.Name))
@@ -307,7 +307,7 @@ internal sealed class QueryDefinitionVisitor(QueryCompilationResolver queryConte
         };
         var anchor = BuildQuery(anchorDefinition, definitions);
 
-        var recursiveDefinition = new QueryDefinition(context.Query.Entity)
+        var recursiveDefinition = new QueryStatement(context.Query.Entity)
         {
             Projections = cteFields
                 .Select(field => new ProjectionDefinition(new FieldDefinition(field.Name), field.Name))
@@ -457,7 +457,7 @@ internal sealed class QueryDefinitionVisitor(QueryCompilationResolver queryConte
         }
     }
 
-    private static bool ContainsContextReference(QueryDefinitionBase definition, string contextName, string? contextAlias = null)
+    private static bool ContainsContextReference(QueryStatementBase definition, string contextName, string? contextAlias = null)
     {
         return (definition.Projections ?? []).Any(projection =>
                 ContainsContextReference(projection.Field, contextName, contextAlias)) ||
@@ -661,7 +661,7 @@ internal sealed class QueryDefinitionVisitor(QueryCompilationResolver queryConte
     }
 
     private TableExpression BuildQuery(
-        QueryDefinitionBase definition,
+        QueryStatementBase definition,
         IReadOnlyDictionary<string, ContextBinding> definitions)
     {
         var table = CreateSource(definition.Entity, definitions);
@@ -670,7 +670,7 @@ internal sealed class QueryDefinitionVisitor(QueryCompilationResolver queryConte
     }
 
     private TableExpression AddContextJoins(
-        QueryDefinitionBase definition,
+        QueryStatementBase definition,
         TableExpression table,
         IReadOnlyDictionary<string, ContextBinding> definitions)
     {
@@ -711,7 +711,7 @@ internal sealed class QueryDefinitionVisitor(QueryCompilationResolver queryConte
     }
 
     private TableExpression BuildQueryBody(
-        QueryDefinitionBase definition,
+        QueryStatementBase definition,
         TableExpression table,
         IReadOnlyDictionary<string, ContextBinding> definitions)
     {

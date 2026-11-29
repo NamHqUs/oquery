@@ -4,7 +4,46 @@ namespace OQuery.QueryDefinitions.Parsers;
 
 public static class QueryDefinitionOQueryParser
 {
-    public static QueryDefinition Parse(string text)
+    /// <summary>A parsed OQuery text: a query, or an Update statement when the selected block has an Update clause.</summary>
+    public sealed record OQueryText(QueryStatement? Query, UpdateStatement? Update);
+
+    public static QueryStatement Parse(string text)
+        => WithoutUpdate(ParseWhole(text));
+
+    public static QueryStatement Parse(string text, string contextName)
+        => WithoutUpdate(ParseContext(text, contextName));
+
+    public static OQueryText ParseText(string text, string? contextName = null)
+    {
+        var (statement, update) = contextName is null
+            ? ParseWhole(text)
+            : ParseContext(text, contextName);
+        return update is null
+            ? new OQueryText(statement, null)
+            : new OQueryText(null, ToUpdateStatement(statement, update));
+    }
+
+    public static UpdateStatement ParseUpdate(string text, string? contextName = null)
+        => ParseText(text, contextName).Update
+            ?? throw new FormatException("The OQuery text has no Update clause.");
+
+    private static QueryStatement WithoutUpdate((QueryStatement Statement, Dictionary<string, object?>? Update) parsed)
+    {
+        if (parsed.Update is not null)
+            throw new FormatException("The OQuery text has an Update clause. Use ParseText or ParseUpdate.");
+        return parsed.Statement;
+    }
+
+    private static UpdateStatement ToUpdateStatement(QueryStatement selection, Dictionary<string, object?> update)
+        => new(selection.Entity)
+        {
+            Filter = selection.Filter,
+            Joins = selection.Joins,
+            Contexts = selection.Contexts,
+            Update = update
+        };
+
+    private static (QueryStatement Statement, Dictionary<string, object?>? Update) ParseWhole(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
 
@@ -12,10 +51,13 @@ public static class QueryDefinitionOQueryParser
         if (blocks.Count == 0)
             throw new FormatException("An OQuery definition requires at least one query.");
 
-        var queries = blocks.ToDictionary(
-            block => block.Name,
-            ParseBlock,
-            StringComparer.OrdinalIgnoreCase);
+        var queries = new Dictionary<string, QueryStatement>(StringComparer.OrdinalIgnoreCase);
+        var updates = new Dictionary<string, Dictionary<string, object?>?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var block in blocks)
+        {
+            queries.Add(block.Name, ParseBlock(block, out var update));
+            updates.Add(block.Name, update);
+        }
         var referencedContexts = queries
             .SelectMany(pair => (pair.Value.Joins ?? [])
                 .Where(relation => !string.Equals(
@@ -39,10 +81,10 @@ public static class QueryDefinitionOQueryParser
         }
 
         AddImplicitRecursiveContext(root, rootBlock.Name);
-        return root;
+        return (root, updates[rootBlock.Name]);
     }
 
-    public static QueryDefinition Parse(string text, string contextName)
+    private static (QueryStatement Statement, Dictionary<string, object?>? Update) ParseContext(string text, string contextName)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentException.ThrowIfNullOrWhiteSpace(contextName);
@@ -54,12 +96,12 @@ public static class QueryDefinitionOQueryParser
         if (!blocksByName.TryGetValue(contextName, out var selectedBlock))
             throw new KeyNotFoundException($"The OQuery context [{contextName}] was not found.");
 
-        var dependencies = new Dictionary<string, QueryDefinitionBase>(
+        var dependencies = new Dictionary<string, QueryStatementBase>(
             StringComparer.OrdinalIgnoreCase);
         var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         AddDependencies(selectedBlock);
-        var selected = ParseBlock(selectedBlock);
-        var result = new QueryDefinition(selected.Entity)
+        var selected = ParseBlock(selectedBlock, out var selectedUpdate);
+        var result = new QueryStatement(selected.Entity)
         {
             Projections = selected.Projections,
             Filter = selected.Filter,
@@ -71,7 +113,7 @@ public static class QueryDefinitionOQueryParser
             Contexts = dependencies
         };
         AddImplicitRecursiveContext(result, selectedBlock.Name);
-        return result;
+        return (result, selectedUpdate);
 
         void AddDependencies(QueryBlock block)
         {
@@ -101,7 +143,7 @@ public static class QueryDefinitionOQueryParser
                 return;
             if (!visiting.Add(block.Name))
                 throw new FormatException("need entiry point");
-            var definition = ParseBlock(block);
+            var definition = ParseBlock(block, out _);
             AddDependencies(block);
             dependencies.Add(block.Name, definition);
             visiting.Remove(block.Name);
@@ -113,13 +155,13 @@ public static class QueryDefinitionOQueryParser
 
 
 
-    public static QueryDefinition Parse(FileInfo file)
+    public static QueryStatement Parse(FileInfo file)
     {
         ArgumentNullException.ThrowIfNull(file);
         return Parse(File.ReadAllText(file.FullName));
     }
 
-    public static string Write(QueryDefinition definition)
+    public static string Write(QueryStatement definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
 
@@ -133,8 +175,9 @@ public static class QueryDefinitionOQueryParser
         return string.Join(Environment.NewLine, lines);
     }
 
-    private static QueryDefinition ParseBlock(QueryBlock block)
+    private static QueryStatement ParseBlock(QueryBlock block, out Dictionary<string, object?>? updates)
     {
+        updates = null;
         if (!block.HasSelect && block.Clauses.Any(clause => clause.Name == "join"))
             throw new FormatException(
                 $"[{block.Name}] has Join clauses, so its projection must start with an explicit Select clause.");
@@ -144,7 +187,6 @@ public static class QueryDefinitionOQueryParser
         int? pageSize = null;
         int? skip = null;
         var relations = new List<JoinDefinition>();
-        Dictionary<string, object?>? updates = null;
 
         foreach (var clause in block.Clauses)
         {
@@ -189,7 +231,7 @@ public static class QueryDefinitionOQueryParser
         if (isDistinct)
             projection = projection["distinct".Length..].TrimStart();
 
-        var definition = new QueryDefinition(block.Entity)
+        var definition = new QueryStatement(block.Entity)
         {
             Projections = ParseProjection(projection),
             Filter = CombineWhereFilters(whereFilters),
@@ -197,8 +239,7 @@ public static class QueryDefinitionOQueryParser
             Take = pageSize,
             Skip = skip,
             Joins = relations,
-            IsDistinct = isDistinct,
-            Update = updates
+            IsDistinct = isDistinct
         };
         return definition;
     }
@@ -570,7 +611,7 @@ public static class QueryDefinitionOQueryParser
             : trimmed;
     }
 
-    private static void AddImplicitRecursiveContext(QueryDefinition root, string rootName)
+    private static void AddImplicitRecursiveContext(QueryStatement root, string rootName)
     {
         if (string.Equals(rootName, root.Entity, StringComparison.OrdinalIgnoreCase))
             return;
@@ -602,7 +643,7 @@ public static class QueryDefinitionOQueryParser
                 $@"(?<context>{System.Text.RegularExpressions.Regex.Escape(rootName)})\.(?<field>[A-Za-z_][A-Za-z0-9_]*)",
                 match => $"{match.Groups["context"].Value}.{contextFieldAliases.GetValueOrDefault(match.Groups["field"].Value, match.Groups["field"].Value)}",
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase));
-        root.Contexts[rootName] = new QueryDefinition(root.Entity)
+        root.Contexts[rootName] = new QueryStatement(root.Entity)
         {
             Projections = projectionText.SelectMany(ProjectionDefinitionParser.Parse).ToList(),
         };
@@ -612,7 +653,7 @@ public static class QueryDefinitionOQueryParser
         List<string> lines,
         string name,
         string entity,
-        QueryDefinitionBase definition,
+        QueryStatementBase definition,
         string indent)
     {
         var header = string.Equals(name, entity, StringComparison.OrdinalIgnoreCase)
@@ -670,7 +711,7 @@ public static class QueryDefinitionOQueryParser
         return join;
     }
 
-    private static string GetSourceEntity(QueryDefinitionBase definition, string name)
+    private static string GetSourceEntity(QueryStatementBase definition, string name)
         => definition.Entity;
 
     private static bool IsClauseLine(string line)
@@ -689,7 +730,7 @@ public static class QueryDefinitionOQueryParser
             : $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
     private static string GetUniqueRootName(
-        IReadOnlyDictionary<string, QueryDefinitionBase> contexts)
+        IReadOnlyDictionary<string, QueryStatementBase> contexts)
     {
         const string baseName = "Query";
         var name = baseName;

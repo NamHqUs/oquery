@@ -41,11 +41,11 @@ public static class QueryDefinitionJsonParser
         options.TypeInfoResolver = (options.TypeInfoResolver ?? new DefaultJsonTypeInfoResolver())
             .WithAddedModifier(typeInfo =>
             {
-                if (typeInfo.Type == typeof(QueryDefinition) ||
-                    typeInfo.Type == typeof(QueryDefinitionBase))
+                if (typeInfo.Type == typeof(QueryStatement) ||
+                    typeInfo.Type == typeof(QueryStatementBase))
                 {
-                    var projectionName = options.PropertyNamingPolicy?.ConvertName(nameof(QueryDefinitionBase.Projections))
-                        ?? nameof(QueryDefinitionBase.Projections);
+                    var projectionName = options.PropertyNamingPolicy?.ConvertName(nameof(QueryStatementBase.Projections))
+                        ?? nameof(QueryStatementBase.Projections);
                     foreach (var property in typeInfo.Properties)
                         if (property.Name == projectionName)
                             property.Name = "projection";
@@ -69,7 +69,7 @@ public static class QueryDefinitionJsonParser
     }
 
 
-    public static void ValidateContextReferences(QueryDefinition definition, Func<string, bool>? isEntityName = null)
+    public static void ValidateContextReferences(QueryStatement definition, Func<string, bool>? isEntityName = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
 
@@ -81,7 +81,7 @@ public static class QueryDefinitionJsonParser
     }
 
     private static void ValidateContextReferences(
-        QueryDefinition definition,
+        QueryStatement definition,
         HashSet<string> availableContexts,
         Func<string, bool>? isEntityName = null)
     {
@@ -100,7 +100,7 @@ public static class QueryDefinitionJsonParser
             {
                 name
             };
-            if (context is QueryDefinition nested)
+            if (context is QueryStatement nested)
             {
                 if (nested.Contexts is not null)
                     foreach (var nestedName in nested.Contexts.Keys)
@@ -115,13 +115,13 @@ public static class QueryDefinitionJsonParser
             ? value
             : throw new FormatException(message);
 
-    public static QueryDefinition Parse(string json)
+    public static QueryStatement Parse(string json)
     {
         using var document = JsonDocument.Parse(json);
         return ParseJsonDefinition(document.RootElement);
     }
 
-    private static QueryDefinition ParseJsonDefinition(
+    private static QueryStatement ParseJsonDefinition(
         JsonElement root,
         IReadOnlySet<string>? inheritedContexts = null)
     {
@@ -143,7 +143,7 @@ public static class QueryDefinitionJsonParser
                 .ToList();
         }
 
-        var result = new QueryDefinition(
+        var result = new QueryStatement(
             Required(
                 TryGetProperty(root, "entity", out var entity) ? entity.GetString() : null,
                 "The entity value cannot be null."))
@@ -221,11 +221,11 @@ public static class QueryDefinitionJsonParser
             : throw new JsonException("A query context requires a name.");
     }
 
-    private static void FlattenContexts(Dictionary<string, QueryDefinitionBase> contexts)
+    private static void FlattenContexts(Dictionary<string, QueryStatementBase> contexts)
     {
         foreach (var context in contexts.Values.ToArray())
         {
-            if (context is not QueryDefinition query || query.Contexts is not { Count: > 0 })
+            if (context is not QueryStatement query || query.Contexts is not { Count: > 0 })
                 continue;
             var children = query.Contexts.ToArray();
             query.Contexts.Clear();
@@ -238,10 +238,10 @@ public static class QueryDefinitionJsonParser
     }
 
     private static void FlattenContextInto(
-        Dictionary<string, QueryDefinitionBase> destination,
-        QueryDefinitionBase context)
+        Dictionary<string, QueryStatementBase> destination,
+        QueryStatementBase context)
     {
-        if (context is not QueryDefinition query || query.Contexts is not { Count: > 0 })
+        if (context is not QueryStatement query || query.Contexts is not { Count: > 0 })
             return;
         var children = query.Contexts.ToArray();
         query.Contexts.Clear();

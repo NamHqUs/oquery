@@ -395,7 +395,7 @@ Supported properties:
 - `entity`: metadata entity name.
 - `projection`: projection expressions; use `|` to specify an output alias.
 - JSON definitions using `Fields` remain readable.
-- Saved queries use `QueryDto`, which inherits the core `QueryDefinition`
+- Saved queries use `QueryDto`, which inherits the core `QueryStatement`
   model. `Contexts` stores each distinct context once and `Relations`
   references contexts by dictionary key rather than embedding query copies.
   `Name`, `Id`, and `IsBuiltin` are request metadata; saved-query files are
@@ -403,7 +403,7 @@ Supported properties:
 - Saved-query projections are stored as a flat list.
   The reserved alias `NEW_LINE` marks query-designer row boundaries; those
   markers are retained in saved-query files and ignored when creating a
-  `QueryDefinition`, so they do not affect query execution.
+  `QueryStatement`, so they do not affect query execution.
 - Saved-query `Filter` contains one recursive filter group or `null`; older
   arrays of filter groups are combined with `AND` when read.
 - `filter`: field comparisons, `like`, `not like`, `between`, `not between`,
@@ -609,13 +609,13 @@ using `System.Text.Json` directly, configure the parser-owned converters:
 
 ```csharp
 var options = JsonQueryDefinitionParser.CreateSerializerOptions();
-var query = JsonSerializer.Deserialize<QueryDefinition>(json, options);
+var query = JsonSerializer.Deserialize<QueryStatement>(json, options);
 ```
 
-`QueryDefinition` and its related records are plain model types; parsing and
+`QueryStatement` and its related records are plain model types; parsing and
 serialization behavior belongs to the parser namespace.
 
-OQuery definitions use the same properties as `QueryDefinition`. Sorts are
+OQuery definitions use the same properties as `QueryStatement`. Sorts are
 plain-text expressions parsed by the sort definition parser. Projection and
 filters use the existing query expression syntax. Projection is a list of
 expressions, and sorts are a comma-separated string with an optional `ASC` or
@@ -626,7 +626,7 @@ For the canonical JSON projection-expression and `Contexts` shapes, see the
 
 ### Common table expressions
 
-`QueryDefinition.Contexts` defines named CTEs. Each context has a query, an
+`QueryStatement.Contexts` defines named CTEs. Each context has a query, an
 optional join condition, and a join type. The join type defaults to `Left`;
 contexts without a condition are declared as CTEs but are not joined. The
 outer `Entity` may name either a metadata entity or a CTE, so a query can use a

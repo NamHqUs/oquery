@@ -1,7 +1,7 @@
 # Query model JSON reference
 
 This document defines the current canonical JSON contract for
-`QueryDefinition`. It describes the serialized model, not OQuery authoring
+`QueryStatement`. It describes the serialized model, not OQuery authoring
 syntax or compiler internals.
 
 - Use [OQUERY-SYNTAX.md](./OQUERY-SYNTAX.md) for OQuery text.
@@ -9,7 +9,9 @@ syntax or compiler internals.
   execution invariants.
 
 The model types are defined under
-[`src/OQuery.Abstracts/Contracts/QueryDefinitions`](./src/OQuery.Abstracts/Contracts/QueryDefinitions).
+[`src/OQuery.Abstracts/StatementDefintions`](./src/OQuery.Abstracts/StatementDefintions):
+shared condition, field, and join types sit at the root, and query-only types
+sit under `QueryStatements`. Update statements are under `UpdateStatements`.
 JSON conversion is implemented by
 [`QueryDefinitionJsonParser`](./src/OQuery.Core/Contracts/QueryParsers/JsonParsers/QueryDefinitionJsonParser.cs).
 
@@ -45,11 +47,17 @@ Properties:
 - `take` limits rows after the query result is formed.
 - `skip` skips rows before `take`.
 - `relations` lists context references consumed by this query.
-- `contexts` maps context names to `QueryDefinitionBase` values.
+- `contexts` maps context names to `QueryStatementBase` values.
 
-`QueryDefinitionBase` contains `entity`, `projection`, `filter`, `sorts`,
-`take`, `skip`, and `relations`. Only the top-level `QueryDefinition` owns
+`QueryStatementBase` contains `entity`, `projection`, `filter`, `sorts`,
+`take`, `skip`, and `relations`. Only the top-level `QueryStatement` owns
 `contexts`.
+
+An OQuery text with an Update clause does not produce a `QueryStatement`. It
+produces an `UpdateStatement` with `entity`, `filter`, `joins`, `contexts`
+(the same row selection as a query) and `update`, a map from field name to
+value. It has no projection, sorts, or paging. Update JSON is posted to
+`POST /dynamic-query/query/update?projectId=&domainId=&confirmMultipleRows=`.
 
 The execution meaning of an empty `projection` and the `*` field is defined
 centrally in [OQUERY-ENGINE.md](./OQUERY-ENGINE.md). This document only
@@ -299,7 +307,7 @@ against the outer relation instance; that requires separate subquery support.
 ## 6. Context graph
 
 Contexts are stored once in a dictionary. The key is the context identity;
-the value is a `QueryDefinitionBase` and does not repeat the name:
+the value is a `QueryStatementBase` and does not repeat the name:
 
 ```json
 {

@@ -10,7 +10,7 @@ internal implementation details.
 ```mermaid
 flowchart LR
     A1[Fluent input] --> B1[OQueryEngine.Query(entity)]
-    A2[QueryDefinition input] --> B2[OQueryableCreator.FromDefinition]
+    A2[QueryStatement input] --> B2[OQueryableCreator.FromDefinition]
     A3[OQuery text] --> B3[QueryDefinitionOQueryParser]
     B3 --> B2
     B2 --> B4[OQueryEngine.Query(entity)]
@@ -44,7 +44,7 @@ wheel to zoom, drag to pan).
 
 1. **Input-specific preparation** has three paths:
    fluent input starts with `OQueryEngine.Query(entity)` and lets the user
-   add operations; `QueryDefinition` input uses `OQueryableCreator.FromDefinition`
+   add operations; `QueryStatement` input uses `OQueryableCreator.FromDefinition`
    to create the base query and apply its operations; OQuery text is parsed by
    `QueryDefinitionOQueryParser` before using the same creator path.
 2. **Shared query object** returns an `IOQuery`. The fluent path returns a base
@@ -82,7 +82,7 @@ MySQL/MariaDB, Oracle, SAP HANA, IBM Db2, or another dialect.
 the same expression visitors and SQL generator as the C# query API:
 
 ```text
-QueryDefinition
+QueryStatement
     -> OQueryableCreator.FromDefinition
     -> OQueryEngine.Query(entity)
     -> configured IOQuery expression tree
@@ -97,7 +97,7 @@ QueryDefinition
 `OQueryableCreator` maps external query input fields, filters, sorting, and paging onto the
 normal query API. It does not create SQL or bypass the visitors. The compiler
 then translates the resulting expression tree to IR before SQL rendering.
-`QueryDefinition.Contexts` follows a dedicated visitor path that builds
+`QueryStatement.Contexts` follows a dedicated visitor path that builds
 `CommonTableExpression` and CTE-backed table-source IR while retaining the
 same generator and dialect boundary. See the
 [query model reference](QUERY-MODEL-REFERENCE.md) for its JSON
@@ -109,7 +109,7 @@ A saved `QueryDto` can set `Entity` to a context dictionary key while
 leaving `Relations` empty. This means the context is the query's root source,
 not a joined relation. Keep the definition in the saved `Contexts` catalog.
 The UI conversion must add that definition to the runtime
-`QueryDefinition.Contexts` with no alias or join condition; this gives
+`QueryStatement.Contexts` with no alias or join condition; this gives
 `QueryDefinitionVisitor` the CTE definition needed to resolve the virtual
 entity. The visitor uses that CTE as the `FROM` source and emits joins only for
 contexts with join conditions. Do not look up the reference-context name as a
@@ -262,7 +262,7 @@ It must remain dialect-independent. Dialect decisions belong in
 Important visitors include:
 
 - `QueryVisitor`: visits the overall query expression.
-- `QueryDefinitionVisitor`: translates `QueryDefinition.Contexts`, CTE queries,
+- `QueryDefinitionVisitor`: translates `QueryStatement.Contexts`, CTE queries,
   and context join conditions to the same SQL IR.
 - `ClauseVisitor`: handles `Where`, `Select`, ordering, paging, `Count`, and
   `Any`.

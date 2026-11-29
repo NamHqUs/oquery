@@ -53,21 +53,19 @@ public class OQueryEngine(
     public IOQuery QueryOqr(string oqr, string contextName)
         => OQueryableCreator.FromOQueryText(this, oqr, contextName);
 
-    public IOQuery Query(QueryDefinition queryRequest)
+    public IOQuery Query(QueryStatement queryRequest)
         => OQueryableCreator.FromDefinition(this, queryRequest);
 
     /// <summary>
     /// Runs the Update clause of an OQuery text against the rows selected by its Where clause.
     /// </summary>
     public int UpdateOqr(string oqr, bool confirmMultipleRows = false)
-    {
-        var definition = QueryDefinitionOQueryParser.Parse(oqr);
-        if (definition.Update is null)
-            throw new FormatException("The OQuery text has no Update clause.");
+        => Update(QueryDefinitionOQueryParser.ParseUpdate(oqr), confirmMultipleRows);
 
-        return OQueryableCreator.FromDefinition(this, definition)
-            .Update(definition.Update, confirmMultipleRows);
-    }
+    /// <summary>Runs an Update statement against the rows selected by its Filter, Joins and Contexts.</summary>
+    public int Update(UpdateStatement statement, bool confirmMultipleRows = false)
+        => OQueryableCreator.FromDefinition(this, statement.ToSelection())
+            .Update(statement.Update, confirmMultipleRows);
 
 
     public void Dispose()

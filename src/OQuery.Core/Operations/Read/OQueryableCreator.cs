@@ -21,7 +21,7 @@ internal static class OQueryableCreator
             selected is null)
             throw new KeyNotFoundException($"Query context [{contextName}] was not found.");
 
-        return FromDefinition(context, new QueryDefinition(selected.Entity)
+        return FromDefinition(context, new QueryStatement(selected.Entity)
         {
             Projections = selected.Projections,
             Filter = selected.Filter,
@@ -33,7 +33,7 @@ internal static class OQueryableCreator
             Contexts = definition.Contexts,
         });
     }
-    public static IOQuery FromDefinition(OQueryEngine context, QueryDefinition definition)
+    public static IOQuery FromDefinition(OQueryEngine context, QueryStatement definition)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(definition);
@@ -104,7 +104,7 @@ internal static class OQueryableCreator
         return query;
     }
 
-    private static string GetProviderEntityName(QueryDefinition definition, string entityName)
+    private static string GetProviderEntityName(QueryStatement definition, string entityName)
     {
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         while (true)

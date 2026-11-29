@@ -4,15 +4,7 @@ using System.Text;
 namespace OQuery;
 #pragma warning restore IDE0130
 
-public enum QueryJoinType { Inner, Left, Right, Full }
-
-public sealed record JoinDefinition(
-    string RefContext,
-    string? Alias = null,
-    IConditionDefintion? Condition = null,
-    QueryJoinType? JoinType = QueryJoinType.Left);
-
-public record QueryDefinitionBase
+public record QueryStatementBase
 {
     public string Entity { get;  }
     public List<ProjectionDefinition>? Projections { get; init; } = null;
@@ -23,21 +15,18 @@ public record QueryDefinitionBase
     public int? Skip { get;  init; } = null;
     public List<JoinDefinition>? Joins { get;  init; } = null;
 
-    public QueryDefinitionBase(string entity)
+    public QueryStatementBase(string entity)
     {
         Entity = entity;
     }
 }
 
-public record QueryDefinition : QueryDefinitionBase
+public record QueryStatement : QueryStatementBase
 {
-    public QueryDefinition(string entity) : base(entity) { }
+    public QueryStatement(string entity) : base(entity) { }
 
-    public Dictionary<string, QueryDefinitionBase>? Contexts { get; init; } =
+    public Dictionary<string, QueryStatementBase>? Contexts { get; init; } =
         new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>Field values from an OQuery Update clause; null when the text has no Update.</summary>
-    public Dictionary<string, object?>? Update { get; init; }
 
     public string ToText()
     {

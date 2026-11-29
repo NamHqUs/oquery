@@ -209,13 +209,13 @@ internal sealed class QueryDefinitionTests
     [Test]
     public void JsonPreservesNullJoinTypesDespiteIgnoringOtherNullProperties()
     {
-        var definition = new QueryDefinition("User")
+        var definition = new QueryStatement("User")
         {
 
             Joins = [new("Managers", JoinType: null)],
             Contexts = new()
             {
-                ["Managers"] = new QueryDefinitionBase("User")
+                ["Managers"] = new QueryStatementBase("User")
                 {
 
                     Joins = [new("Managers", JoinType: null)]
@@ -225,7 +225,7 @@ internal sealed class QueryDefinitionTests
         var options = QueryDefinitionJsonParser.CreateSerializerOptions();
         var json = JsonSerializer.Serialize(definition, options);
         Assert.That(json, Does.Contain("\"joinType\":null"));
-        var deserialized = JsonSerializer.Deserialize<QueryDefinition>(json, options)
+        var deserialized = JsonSerializer.Deserialize<QueryStatement>(json, options)
             ?? throw new InvalidOperationException("The query did not deserialize.");
         Assert.That(deserialized.Joins!.Single().JoinType, Is.Null);
         Assert.That(deserialized.Contexts!["Managers"].Joins!.Single().JoinType, Is.Null);
@@ -263,7 +263,7 @@ internal sealed class QueryDefinitionTests
     [Test]
     public void JsonDeserializationUsesModelDefaultsForOmittedProperties()
     {
-        var definition = JsonSerializer.Deserialize<QueryDefinition>(
+        var definition = JsonSerializer.Deserialize<QueryStatement>(
             """{"entity":"Orders"}""",
             QueryDefinitionJsonParser.CreateSerializerOptions());
 

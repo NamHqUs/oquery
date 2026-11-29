@@ -26,7 +26,7 @@ execution stages.
                                              |
                                              +----------------------+
                                                                     |
-[QueryDefinition input] -------------------------------------------+
+[QueryStatement input] -------------------------------------------+
                                                                     v
                                                         [OQueryableCreator]
                                                                     |
@@ -150,7 +150,7 @@ projection wildcard inherits the complete projection of the source context,
 not only the source entity metadata. Explicit projection items after the
 wildcard are appended to the inherited fields.
 
-This rule is authoritative for OQuery text, `QueryDefinition` JSON, and
+This rule is authoritative for OQuery text, `QueryStatement` JSON, and
 compiler behavior. Do not copy or redefine it in another document.
 
 ## 5. Projection dependency layers
