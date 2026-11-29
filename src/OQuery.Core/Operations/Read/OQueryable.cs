@@ -2,7 +2,7 @@ using System.Collections;
 using System.Diagnostics;
 using System.Linq.Expressions;
 
-namespace OQuery.Execution;
+namespace OQuery.Operations.Read;
 
 class OQueryable : IOQuery, IEnumerable<Dictionary<string, object?>>, IEnumerable
 {

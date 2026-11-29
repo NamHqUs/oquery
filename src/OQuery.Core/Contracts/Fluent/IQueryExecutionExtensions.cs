@@ -1,4 +1,4 @@
-using OQuery.Execution;
+using OQuery.Operations.Read;
 using System.Linq.Expressions;
 using System.Reflection;
 
@@ -23,7 +23,7 @@ public static partial class FluentQueryExtensions
 
     public static List<T> ToList<T>(this IOQuery source)
         where T : new()
-        => [.. source.ToList().Select(Execution.StrongTypeMaterializer.Materialize<T>)];
+        => [.. source.ToList().Select(StrongTypeMaterializer.Materialize<T>)];
 
     public static (List<Dictionary<string, object?>> Records, long TotalRecords) ToListWithTotalRecords(
         this IOQuery source)
@@ -33,7 +33,7 @@ public static partial class FluentQueryExtensions
         where T : new()
     {
         var result = source.ToListWithTotalRecords();
-        return (result.Records.Select(Execution.StrongTypeMaterializer.Materialize<T>).ToList(), result.TotalRecords);
+        return (result.Records.Select(StrongTypeMaterializer.Materialize<T>).ToList(), result.TotalRecords);
     }
 
     public static SqlTranslationResult ToSql(this IOQuery source)
@@ -49,7 +49,7 @@ public static partial class FluentQueryExtensions
         CancellationToken cancellationToken = default)
         where T : new()
         => (await source.ToListAsync(cancellationToken))
-            .Select(Execution.StrongTypeMaterializer.Materialize<T>)
+            .Select(StrongTypeMaterializer.Materialize<T>)
             .ToList();
 
     public static Task<(List<Dictionary<string, object?>> Records, long TotalRecords)> ToListWithTotalRecordsAsync(
@@ -73,7 +73,7 @@ public static partial class FluentQueryExtensions
         where T : new()
     {
         var result = await source.ToListWithTotalRecordsAsync(cancellationToken);
-        return (result.Records.Select(Execution.StrongTypeMaterializer.Materialize<T>).ToList(), result.TotalRecords);
+        return (result.Records.Select(StrongTypeMaterializer.Materialize<T>).ToList(), result.TotalRecords);
     }
 
     public static Dictionary<string, object?> FirstOrDefault(this IOQuery source, Expression<Func<IQueryParameter, bool>> predicate)

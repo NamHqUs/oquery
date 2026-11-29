@@ -1,6 +1,6 @@
 using OQuery.Compilation.Expressions;
 using OQuery.Compilation.Models;
-using OQuery.Execution;
+using OQuery.Operations.Read;
 using OQuery.QueryDefinitions.Parsers;
 
 namespace OQuery.Compilation.Visitors;

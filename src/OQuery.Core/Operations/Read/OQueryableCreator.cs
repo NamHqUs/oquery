@@ -4,7 +4,7 @@ using OQuery.QueryDefinitions.Parsers;
 using System.Linq.Expressions;
 using System.Text.Json;
 
-namespace OQuery.Execution;
+namespace OQuery.Operations.Read;
 
 internal static class OQueryableCreator
 {

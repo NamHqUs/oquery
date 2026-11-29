@@ -8,7 +8,7 @@ using System.Text;
 using DbCommand = System.Data.Common.DbCommand;
 using DbConnection = System.Data.Common.DbConnection;
 
-namespace OQuery.Execution;
+namespace OQuery.Operations.Read;
 
 class OQueryProvider(
     IMetadataProvider metaProvider,

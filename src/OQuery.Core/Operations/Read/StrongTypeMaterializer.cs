@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 
-namespace OQuery.Execution;
+namespace OQuery.Operations.Read;
 
 internal static class StrongTypeMaterializer
 {

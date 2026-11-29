@@ -3,7 +3,7 @@ using System.Collections;
 using System.Data;
 using System.Data.Common;
 
-namespace OQuery.Execution;
+namespace OQuery.Operations.Read;
 
 class DbReader(
     IDataReader reader,
