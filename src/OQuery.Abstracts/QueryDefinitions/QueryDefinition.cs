@@ -36,6 +36,9 @@ public record QueryDefinition : QueryDefinitionBase
     public Dictionary<string, QueryDefinitionBase>? Contexts { get; init; } =
         new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Field values from an OQuery Update clause; null when the text has no Update.</summary>
+    public Dictionary<string, object?>? Update { get; init; }
+
     public string ToText()
     {
         var sb = new StringBuilder();

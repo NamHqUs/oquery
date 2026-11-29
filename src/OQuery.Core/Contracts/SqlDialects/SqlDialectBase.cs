@@ -35,6 +35,7 @@ public abstract class SqlDialectBase : ISqlDialect
         => expression;
     public virtual string RenderCurrentDateTime() => "CURRENT_TIMESTAMP";
     public virtual bool SupportsRecursiveCte => false;
+    public virtual bool SupportsUpdate => false;
     public virtual bool RequiresRecursiveCteKeyword => SupportsRecursiveCte;
     public virtual RecursiveJoinRendering RenderRecursiveJoins(
         string source,

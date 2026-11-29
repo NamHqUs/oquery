@@ -670,6 +670,34 @@ context query that uses it as its source. Recursive contexts are compiled as
 recursive CTEs when the selected dialect supports them. Contexts nested inside
 another context query remain unsupported.
 
+## Update rows
+
+Update changes the rows that the query's `Where` selects. It runs as one SQL statement, so it is atomic. It is supported on SQL Server and SQLite; other dialects throw `NotSupportedException`.
+
+```csharp
+var affected = db.Query("User")
+    .Where(user => user["Id"] == 1)
+    .Update(new Dictionary<string, object?> { ["Name"] = "Updated Name" });
+```
+
+The same change in OQuery text:
+
+```
+User:
+Where Id = 1
+Update
+  Name = <Updated Name>
+```
+
+Rules:
+
+- **Where is required.** An update without a `Where` throws `InvalidOperationException`, so a whole table is never changed by accident.
+- **Root fields and one relation hop.** `Name` changes the root entity. `Members.Salary` changes the related `Members` rows of the parents that the `Where` selects. Deeper paths throw `NotSupportedException`.
+- **Keys.** Target rows are matched by the entity's `PrimaryKey` (set on `Entity`), or by an `Id` field when no primary key is declared.
+- **Multi-row confirmation.** If more than one row would change, `Update` throws `MultiRowUpdateConfirmationRequiredException` with `RowCount`. Pass `confirmMultipleRows: true` after the user confirms. A single-row update needs no confirmation.
+- **Values are parameters.** Text values in OQuery must be wrapped in angle brackets, e.g. `<abc>`. Numbers, `true`, `false`, and `null` are unquoted.
+- `ToUpdateSql(values)` returns the statement without running it.
+
 ## SQL diagnostics
 
 Inspect generated SQL without executing it:

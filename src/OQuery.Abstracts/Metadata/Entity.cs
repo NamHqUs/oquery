@@ -58,6 +58,12 @@ public record Entity : IEntity
     public List<Relation>? Relations { get; init; }
     public bool IsRawSql { get; init; }
 
+    /// <summary>
+    /// Field names that identify a row. Write operations use them to match target rows.
+    /// When null, Update falls back to a field named "Id".
+    /// </summary>
+    public List<string>? PrimaryKey { get; init; }
+
     public Field GetField(string fieldName)
         => Fields.FirstOrDefault(e => string.Equals(e.Name, fieldName, StringComparison.OrdinalIgnoreCase))
             ?? throw new FieldNotFoundException(Name, fieldName);

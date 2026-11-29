@@ -1,4 +1,5 @@
 using OQuery.Execution;
+using OQuery.QueryDefinitions.Parsers;
 using System.Data;
 
 #pragma warning disable IDE0130
@@ -54,6 +55,19 @@ public class OQueryEngine(
 
     public IOQuery Query(QueryDefinition queryRequest)
         => OQueryableCreator.FromDefinition(this, queryRequest);
+
+    /// <summary>
+    /// Runs the Update clause of an OQuery text against the rows selected by its Where clause.
+    /// </summary>
+    public int UpdateOqr(string oqr, bool confirmMultipleRows = false)
+    {
+        var definition = QueryDefinitionOQueryParser.Parse(oqr);
+        if (definition.Update is null)
+            throw new FormatException("The OQuery text has no Update clause.");
+
+        return OQueryableCreator.FromDefinition(this, definition)
+            .Update(definition.Update, confirmMultipleRows);
+    }
 
 
     public void Dispose()

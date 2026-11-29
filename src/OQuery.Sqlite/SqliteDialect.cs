@@ -7,6 +7,7 @@ public sealed class SqliteDialect(string? schema = null) : SqlDialectBase
     public override string Key => "Sqlite";
     public override string? DefaultSchema => schema;
     public override bool SupportsRecursiveCte => true;
+    public override bool SupportsUpdate => true;
     public override IEnumerable<SqlFunctionDefintion> CreateBuiltinFunctions()
         => new SqliteFunctionDefinitionBuiltin().CreateAllFunctions();
 

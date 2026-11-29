@@ -54,6 +54,7 @@ public interface ISqlDialect
     void ConfigureCommand(IDbCommand command) { }
     string RenderCurrentDateTime() => "CURRENT_TIMESTAMP";
     bool SupportsRecursiveCte => false;
+    bool SupportsUpdate => false;
     bool RequiresRecursiveCteKeyword => SupportsRecursiveCte;
     RecursiveJoinRendering RenderRecursiveJoins(
         string source,

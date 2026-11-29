@@ -144,6 +144,7 @@ public static class QueryDefinitionOQueryParser
         int? pageSize = null;
         int? skip = null;
         var relations = new List<JoinDefinition>();
+        Dictionary<string, object?>? updates = null;
 
         foreach (var clause in block.Clauses)
         {
@@ -170,6 +171,11 @@ public static class QueryDefinitionOQueryParser
                 case "join":
                     relations.Add(ParseJoin(value));
                     break;
+                case "update":
+                    if (updates is not null)
+                        throw new FormatException($"[{block.Name}] has more than one Update clause.");
+                    updates = ParseUpdateAssignments(value);
+                    break;
                 default:
                     throw new FormatException($"Unknown OQuery clause [{clause.Name}].");
             }
@@ -191,9 +197,50 @@ public static class QueryDefinitionOQueryParser
             Take = pageSize,
             Skip = skip,
             Joins = relations,
-            IsDistinct = isDistinct
+            IsDistinct = isDistinct,
+            Update = updates
         };
         return definition;
+    }
+
+    // One assignment per line: Field = <text>, Field = 123, Field = true, Field = null.
+    private static Dictionary<string, object?> ParseUpdateAssignments(string value)
+    {
+        var assignments = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(
+                line,
+                @"^(?<field>[A-Za-z_][A-Za-z0-9_.]*)\s*=\s*(?<value>.+)$");
+            if (!match.Success)
+                throw new FormatException($"Invalid Update assignment [{line}]. Use Field = <value>.");
+
+            var field = match.Groups["field"].Value;
+            if (!assignments.TryAdd(field, ParseUpdateValue(match.Groups["value"].Value.Trim(), line)))
+                throw new FormatException($"Update assigns [{field}] more than once.");
+        }
+
+        if (assignments.Count == 0)
+            throw new FormatException("The Update clause needs at least one assignment.");
+        return assignments;
+    }
+
+    private static object? ParseUpdateValue(string text, string line)
+    {
+        if (text.StartsWith('<') && text.EndsWith('>') && text.Length >= 2)
+            return text[1..^1];
+        if (string.Equals(text, "null", StringComparison.OrdinalIgnoreCase))
+            return null;
+        if (string.Equals(text, "true", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (string.Equals(text, "false", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (long.TryParse(text, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var integer))
+            return integer;
+        if (decimal.TryParse(text, System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var number))
+            return number;
+
+        throw new FormatException($"Invalid Update value in [{line}]. Wrap text values in angle brackets, e.g. <abc>.");
     }
 
     // Each Where clause is one AND-ed conjunct. A single Where keeps its own tree so existing text is unchanged.
@@ -363,7 +410,7 @@ public static class QueryDefinitionOQueryParser
                 current.InProjection = true;
                 continue;
             }
-            if (clauseSeparator <= 0)
+            if (clauseSeparator <= 0 && !string.Equals(keyword, "update", StringComparison.OrdinalIgnoreCase))
                 throw new FormatException($"Invalid OQuery clause [{line}].");
             AddClause(current, new(keyword.ToLowerInvariant(), value));
         }
@@ -407,6 +454,11 @@ public static class QueryDefinitionOQueryParser
                     "or keep its condition on the join line or on a line starting with On.");
             block.InProjection = true;
             block.Projection = line;
+            return;
+        }
+        if (last.Name == "update")
+        {
+            last.Value = $"{last.Value}\n{line}";
             return;
         }
         last.Value = $"{last.Value} {line}".Trim();
@@ -624,7 +676,7 @@ public static class QueryDefinitionOQueryParser
     private static bool IsClauseLine(string line)
         => System.Text.RegularExpressions.Regex.IsMatch(
             line,
-            "^(where|select|order|orderby|skip|take|join)(?:\\s|$)|" +
+            "^(where|select|order|orderby|skip|take|join|update)(?:\\s|$)|" +
             "^(left|inner|right|full)\\s+join\\b",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 

@@ -241,6 +241,19 @@ Take 10
 Take <10>
 ```
 
+### Update clause
+
+`Update` writes the rows selected by `Where`. Put each assignment on its own line. Text values use angle brackets; numbers, `true`, `false`, and `null` do not.
+
+```text
+Sellers:
+Where Department.Name = <HR>
+Update
+  Members.Salary = 100
+```
+
+Only one `Update` clause is allowed. Its `Where` is required. See the Update section of [MANUAL.md](MANUAL.md).
+
 ## 4. Fields and relationships
 
 Use metadata field names:

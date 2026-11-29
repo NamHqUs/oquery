@@ -1,6 +1,7 @@
 using OQuery;
 using OQuery.Compilation;
 using OQuery.Compilation.Models;
+using OQuery.Operations.Modify;
 using System.Data;
 using System.Linq.Expressions;
 using System.Text;
@@ -174,6 +175,40 @@ class OQueryProvider(
                 $"The database command type [{cmd.GetType().FullName}] does not support asynchronous execution.");
 
         return await dbCommand.ExecuteScalarAsync(cancellationToken);
+    }
+
+    public int ExecuteUpdate(
+        Expression source,
+        IReadOnlyDictionary<string, object?> values,
+        bool confirmMultipleRows)
+    {
+        var plan = CompileModify(new UpdateOperation(metaProvider, functionProvider, sqlDialect), source, values);
+        var targetCount = Convert.ToInt64(ExecuteScalarSql(plan.CountSql, plan.Parameters));
+        if (targetCount == 0)
+            return 0;
+        if (targetCount > 1 && !confirmMultipleRows)
+            throw new MultiRowUpdateConfirmationRequiredException(targetCount);
+
+        using var cmd = CreateDbCommand(plan.StatementSql, plan.Parameters);
+        return cmd.ExecuteNonQuery();
+    }
+
+    public string ToUpdateSql(Expression source, IReadOnlyDictionary<string, object?> values)
+        => CompileModify(new UpdateOperation(metaProvider, functionProvider, sqlDialect), source, values).StatementSql;
+
+    private ModifyPlan CompileModify(
+        ModifyOperation operation,
+        Expression source,
+        IReadOnlyDictionary<string, object?> input)
+        => operation.Compile(
+            Entity,
+            paths => FluentQueryExtensions.Select(CreateQuery(source), paths.ToArray()).Expression,
+            input);
+
+    private object? ExecuteScalarSql(string sql, IEnumerable<DbParameter> parameters)
+    {
+        using var cmd = CreateDbCommand(sql, parameters);
+        return cmd.ExecuteScalar();
     }
 
     public string GetQueryText(Expression expression)

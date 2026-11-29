@@ -7,6 +7,7 @@ public sealed class SqlServerDialect(string schema = "dbo") : SqlDialectBase
     public override string Key => "SqlServer";
     public override string? DefaultSchema => schema;
     public override bool SupportsRecursiveCte => true;
+    public override bool SupportsUpdate => true;
     public override bool RequiresRecursiveCteKeyword => false;
     public override string RenderRecursiveProjection(RecursiveProjectionContext context)
         => !context.IsField && context.ExpressionType == typeof(decimal)
