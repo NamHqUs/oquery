@@ -11,6 +11,7 @@ public sealed class SapHanaDialect(string schema = "NORTHSTAR") : SqlDialectBase
     public override string Key => "SapHana";
     public override string? DefaultSchema => schema;
     public override bool SupportsRecursiveCte => false;
+    public override bool SupportsUpdate => true;
     public override string RenderCteIdentifier(string identifier) => QuoteIdentifier(identifier);
 
     public override IEnumerable<SqlFunctionDefintion> CreateBuiltinFunctions()

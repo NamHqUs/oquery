@@ -10,6 +10,10 @@ public sealed class OracleDialect : SqlDialectBase
     public override string Key => "Oracle";
     public override string? DefaultSchema => null;
     public override bool SupportsRecursiveCte => true;
+    public override bool SupportsUpdate => true;
+    public override bool SupportsCteBeforeWrite => false;
+    public override string RenderDerivedTable(string subquery, string alias)
+        => $"({subquery}) {alias}";
     public override bool RequiresRecursiveCteKeyword => false;
     public override IEnumerable<SqlFunctionDefintion> CreateBuiltinFunctions()
         => new OracleFunctionDefinitionBuiltin().CreateAllFunctions();

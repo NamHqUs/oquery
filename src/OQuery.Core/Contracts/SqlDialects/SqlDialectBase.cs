@@ -36,6 +36,11 @@ public abstract class SqlDialectBase : ISqlDialect
     public virtual string RenderCurrentDateTime() => "CURRENT_TIMESTAMP";
     public virtual bool SupportsRecursiveCte => false;
     public virtual bool SupportsUpdate => false;
+    public virtual bool SupportsCteBeforeWrite => true;
+    public virtual string RenderDerivedTable(string subquery, string alias)
+        => $"({subquery}) AS {alias}";
+    public virtual string RenderKeyedUpdate(KeyedWriteParts parts)
+        => $"{parts.CtePrefix}UPDATE {parts.Target}\nSET {parts.Assignments}\nWHERE EXISTS (SELECT 1 FROM {RenderDerivedTable(parts.KeySubquery, parts.KeyAlias)} WHERE {parts.KeyCondition})";
     public virtual bool RequiresRecursiveCteKeyword => SupportsRecursiveCte;
     public virtual RecursiveJoinRendering RenderRecursiveJoins(
         string source,

@@ -9,6 +9,7 @@ public sealed class Db2Dialect(string schema = "MAIN") : SqlDialectBase
     public override string Key => "Db2";
     public override string? DefaultSchema => schema;
     public override bool SupportsRecursiveCte => true;
+    public override bool SupportsUpdate => true;
     public override bool RequiresRecursiveCteKeyword => false;
     public override RecursiveJoinRendering RenderRecursiveJoins(
         string source,

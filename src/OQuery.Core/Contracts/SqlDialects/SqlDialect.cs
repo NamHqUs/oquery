@@ -55,6 +55,12 @@ public interface ISqlDialect
     string RenderCurrentDateTime() => "CURRENT_TIMESTAMP";
     bool SupportsRecursiveCte => false;
     bool SupportsUpdate => false;
+    /// <summary>False when the dialect rejects WITH in front of UPDATE; key CTEs are then inlined.</summary>
+    bool SupportsCteBeforeWrite => true;
+    string RenderDerivedTable(string subquery, string alias)
+        => $"({subquery}) AS {alias}";
+    string RenderKeyedUpdate(KeyedWriteParts parts)
+        => $"{parts.CtePrefix}UPDATE {parts.Target}\nSET {parts.Assignments}\nWHERE EXISTS (SELECT 1 FROM {RenderDerivedTable(parts.KeySubquery, parts.KeyAlias)} WHERE {parts.KeyCondition})";
     bool RequiresRecursiveCteKeyword => SupportsRecursiveCte;
     RecursiveJoinRendering RenderRecursiveJoins(
         string source,

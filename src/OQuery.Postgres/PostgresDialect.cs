@@ -7,6 +7,7 @@ public sealed class PostgresDialect(string schema = "public") : SqlDialectBase
     public override string Key => "Postgres";
     public override string? DefaultSchema => schema;
     public override bool SupportsRecursiveCte => true;
+    public override bool SupportsUpdate => true;
     public override IEnumerable<SqlFunctionDefintion> CreateBuiltinFunctions()
         => new PostgresFunctionDefinitionBuiltin().CreateAllFunctions();
 

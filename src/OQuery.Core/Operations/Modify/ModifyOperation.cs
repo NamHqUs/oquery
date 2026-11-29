@@ -30,10 +30,7 @@ internal abstract class ModifyOperation(
         OperationTarget target,
         IReadOnlyDictionary<string, object?> input);
 
-    protected abstract string RenderStatement(
-        string targetTable,
-        IReadOnlyList<ModifyAssignment> assignments,
-        string keyMatch);
+    protected abstract string RenderStatement(KeyedWriteParts parts);
 
     public ModifyPlan Compile(
         IEntity root,
@@ -63,11 +60,15 @@ internal abstract class ModifyOperation(
 
         var assignments = BuildAssignments(resolver, target, input);
         var generator = new SqlStatementGenerator(SqlDialect);
-        var keyMatch = generator.RenderKeyMatch(keyTable, targetTable, keys);
+        var parts = generator.CreateKeyedWrite(
+            keyTable,
+            targetTable,
+            keys,
+            string.Join(", ", assignments.Select(assignment => $"{assignment.ColumnSql} = {assignment.ValueSql}")));
 
         return new ModifyPlan(
             generator.RenderKeyCount(keyTable),
-            generator.RenderKeyPrefix(keyTable) + RenderStatement(targetTable, assignments, keyMatch),
+            RenderStatement(parts),
             resolver.DbParameters.ToArray());
     }
 

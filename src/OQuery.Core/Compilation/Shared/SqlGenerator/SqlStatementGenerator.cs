@@ -36,41 +36,41 @@ internal sealed class SqlStatementGenerator(ISqlDialect dialect)
     }
 
     /// <summary>
-    /// Counts the rows a key query selects. The CTE prefix stays on the outside so the
-    /// statement can be prefixed onto an UPDATE or DELETE as well.
+    /// Counts the rows a key query selects.
     /// </summary>
     public string RenderKeyCount(TableExpression keyQuery)
-        => $"{RenderCommonTableExpressions(keyQuery)}SELECT COUNT(1)\nFROM ({RenderKeySubquery(keyQuery)}) AS {dialect.QuoteIdentifier(KeyAlias)}";
+    {
+        var (prefix, subquery) = RenderKeySource(keyQuery);
+        return $"{prefix}SELECT COUNT(1)\nFROM {dialect.RenderDerivedTable(subquery, dialect.QuoteIdentifier(KeyAlias))}";
+    }
 
     /// <summary>
-    /// Renders the CTE prefix that must precede a write statement built from a key query.
+    /// Builds the parts a dialect needs to write the target rows whose key columns match the
+    /// rows selected by the key query. Each key pair is (target column, key alias).
     /// </summary>
-    public string RenderKeyPrefix(TableExpression keyQuery)
-        => RenderCommonTableExpressions(keyQuery);
-
-    /// <summary>
-    /// Renders an EXISTS predicate that matches target rows whose key columns equal the
-    /// key columns selected by the key query. Each key pair is (target column, key alias).
-    /// </summary>
-    public string RenderKeyMatch(
+    public KeyedWriteParts CreateKeyedWrite(
         TableExpression keyQuery,
         string targetTable,
-        IReadOnlyList<(string TargetColumn, string KeyAlias)> keys)
+        IReadOnlyList<(string TargetColumn, string KeyAlias)> keys,
+        string assignments)
     {
+        var (prefix, subquery) = RenderKeySource(keyQuery);
         var keyAlias = dialect.QuoteIdentifier(KeyAlias);
-        var conditions = string.Join(" AND ", keys.Select(key =>
+        var condition = string.Join(" AND ", keys.Select(key =>
             $"{keyAlias}.{dialect.QuoteIdentifier(key.KeyAlias)} = {targetTable}.{dialect.QuoteIdentifier(key.TargetColumn)}"));
 
-        return $"EXISTS (SELECT 1 FROM ({RenderKeySubquery(keyQuery)}) AS {keyAlias} WHERE {conditions})";
+        return new KeyedWriteParts(prefix, targetTable, assignments, subquery, keyAlias, condition);
     }
 
     private const string KeyAlias = "__keys";
 
-    private string RenderKeySubquery(TableExpression keyQuery)
+    // Dialects that reject WITH in front of a write get the CTEs inlined into the key subquery.
+    private (string Prefix, string Subquery) RenderKeySource(TableExpression keyQuery)
     {
-        var sql = RenderQuery(keyQuery, includeCtes: false);
+        var inline = !dialect.SupportsCteBeforeWrite;
+        var sql = RenderQuery(keyQuery, includeCtes: inline);
         dialect.ValidateSqlStatement(sql);
-        return sql;
+        return (inline ? string.Empty : RenderCommonTableExpressions(keyQuery), sql);
     }
 
     private string RenderQuery(

@@ -7,6 +7,7 @@ public sealed class CockroachDialect(string schema = "public") : SqlDialectBase
     public override string Key => "Cockroach";
     public override string? DefaultSchema => schema;
     public override bool SupportsRecursiveCte => true;
+    public override bool SupportsUpdate => true;
 
     public override IEnumerable<SqlFunctionDefintion> CreateBuiltinFunctions()
         => new CockroachFunctionDefinition().CreateAllFunctions();

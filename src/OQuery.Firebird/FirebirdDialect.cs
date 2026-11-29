@@ -10,6 +10,7 @@ public sealed class FirebirdDialect : SqlDialectBase
     public override string Key => "Firebird";
     public override string? DefaultSchema => null;
     public override bool SupportsRecursiveCte => true;
+    public override bool SupportsUpdate => true;
     public override IEnumerable<SqlFunctionDefintion> CreateBuiltinFunctions()
         => new FirebirdFunctionDefinitionBuiltin().CreateAllFunctions();
 

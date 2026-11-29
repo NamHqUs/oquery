@@ -33,9 +33,6 @@ internal sealed class UpdateOperation(
                 resolver.AddDbParameter(pair.Value, forceParameter: true)))
             .ToArray();
 
-    protected override string RenderStatement(
-        string targetTable,
-        IReadOnlyList<ModifyAssignment> assignments,
-        string keyMatch)
-        => $"UPDATE {targetTable}\nSET {string.Join(", ", assignments.Select(assignment => $"{assignment.ColumnSql} = {assignment.ValueSql}"))}\nWHERE {keyMatch}";
+    protected override string RenderStatement(KeyedWriteParts parts)
+        => SqlDialect.RenderKeyedUpdate(parts);
 }

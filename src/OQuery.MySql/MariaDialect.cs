@@ -7,6 +7,11 @@ public sealed class MariaDialect(string? schema = null) : SqlDialectBase
     public override string Key => "Maria";
     public override string? DefaultSchema => schema;
     public override bool SupportsRecursiveCte => true;
+    public override bool SupportsUpdate => true;
+    // MariaDB rejects a subquery over the table being updated (error 1093), so the keys are
+    // materialized through an extra derived table and joined.
+    public override string RenderKeyedUpdate(KeyedWriteParts parts)
+        => $"{parts.CtePrefix}UPDATE {parts.Target}\nINNER JOIN (SELECT * FROM ({parts.KeySubquery}) AS {QuoteIdentifier("__src")}) AS {parts.KeyAlias} ON {parts.KeyCondition}\nSET {parts.Assignments}";
 
     public override IEnumerable<SqlFunctionDefintion> CreateBuiltinFunctions()
         => new MariaFunctionDefinitionBuiltin().CreateAllFunctions();
