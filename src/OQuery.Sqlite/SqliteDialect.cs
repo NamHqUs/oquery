@@ -35,6 +35,12 @@ public sealed class SqliteDialect(string? schema = null) : SqlDialectBase
 
     public override string RenderStringConcatenation(string left, string right) => $"{left} || {right}";
 
+    // SQLite divides integers as integers when NUMERIC columns hold whole values; Number division must stay decimal.
+    public override string RenderArithmetic(string left, string @operator, string right)
+        => @operator == "/"
+            ? $"CAST({left} AS REAL) / {right}"
+            : base.RenderArithmetic(left, @operator, right);
+
     public override string RenderTakePrefix(int count) => string.Empty;
     public override string RenderCurrentDateTime() => "datetime('now', 'localtime')";
     public override string RenderDateDifferenceInDays(string startDate, string endDate)
