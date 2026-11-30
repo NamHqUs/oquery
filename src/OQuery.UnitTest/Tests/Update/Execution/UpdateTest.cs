@@ -78,6 +78,39 @@ public sealed class UpdateTest : UpdateTestBase
     }
 
     [Test]
+    public void BatchRunsEveryUpdateAndReturnsCountsPerUpdate()
+    {
+        var first = _db.Query("Sellers").Where(seller => seller["Id"] == 1);
+        var second = _db.Query("Sellers").Where(seller => seller["Id"] == 2);
+
+        var counts = FluentQueryExtensions.UpdateBatch(
+        [
+            (first, new Dictionary<string, object?> { ["Name"] = "Ann Batch" }),
+            (second, new Dictionary<string, object?> { ["Name"] = "Ben Batch" }),
+        ]);
+
+        Assert.That(counts, Is.EqualTo(new[] { 1, 1 }));
+        Assert.That(ReadScalars<string>(Connection, "SELECT Name FROM Sellers ORDER BY Id"),
+            Is.EqualTo(new[] { "Ann Batch", "Ben Batch", "Cy" }));
+    }
+
+    [Test]
+    public void BatchWithConfirmationRequiredItemChangesNothing()
+    {
+        var root = _db.Query("Sellers").Where(seller => seller["Id"] == 1);
+        var collection = _db.Query("Sellers").Where(seller => seller["Department.Name"] == "HR");
+
+        Assert.Throws<UpdateConfirmationRequiredException>(() => FluentQueryExtensions.UpdateBatch(
+        [
+            (root, new Dictionary<string, object?> { ["Name"] = "Changed" }),
+            (collection, new Dictionary<string, object?> { ["Members.Salary"] = 999 }),
+        ]));
+
+        Assert.That(ReadScalars<string>(Connection, "SELECT Name FROM Sellers ORDER BY Id"),
+            Is.EqualTo(new[] { "Ann", "Ben", "Cy" }));
+    }
+
+    [Test]
     public void UpdateWithoutWhereRequiresConfirmation()
     {
         var query = _db.Query("Sellers");

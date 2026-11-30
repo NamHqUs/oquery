@@ -19,6 +19,8 @@ class OQueryProvider(
 {
     public readonly IEntity Entity = metaProvider.GetEntity(entityName);
 
+    public string RootEntityName => Entity.Name;
+
     public IOQuery CreateQuery(Expression expression)
         => new OQueryable(this, expression);
 
@@ -182,31 +184,54 @@ class OQueryProvider(
         IReadOnlyDictionary<string, object?> values,
         bool confirmMultipleRows)
     {
-        var plans = CompileModify(new UpdateOperation(metaProvider, functionProvider, sqlDialect), source, values);
-        var reasons = plans.SelectMany(plan => plan.ConfirmationReasons).Distinct().ToArray();
-        if (reasons.Length > 0 && !confirmMultipleRows)
-            throw new UpdateConfirmationRequiredException(reasons);
-
-        return ExecuteInTransaction(plans);
+        var groups = CompileUpdateGroups([(source, values)], confirmMultipleRows);
+        return ExecuteInTransaction(groups)[0];
     }
 
-    // Every target statement runs in one transaction: if one fails, the whole update is rolled back.
-    private int ExecuteInTransaction(IReadOnlyList<ModifyPlan> plans)
+    // Several updates against this root entity run in one transaction. Returns the affected row count of each update, in order.
+    // The optional verify callback runs before commit; throwing from it rolls the whole batch back.
+    public IReadOnlyList<int> ExecuteUpdates(
+        IReadOnlyList<(Expression Source, IReadOnlyDictionary<string, object?> Values)> updates,
+        bool confirmMultipleRows,
+        Action<IReadOnlyList<int>>? verify = null)
+        => ExecuteInTransaction(CompileUpdateGroups(updates, confirmMultipleRows), verify);
+
+    private IReadOnlyList<IReadOnlyList<ModifyPlan>> CompileUpdateGroups(
+        IReadOnlyList<(Expression Source, IReadOnlyDictionary<string, object?> Values)> updates,
+        bool confirmMultipleRows)
+    {
+        var groups = updates
+            .Select(update => CompileModify(new UpdateOperation(metaProvider, functionProvider, sqlDialect), update.Source, update.Values))
+            .ToList();
+        var reasons = groups.SelectMany(plans => plans.SelectMany(plan => plan.ConfirmationReasons)).Distinct().ToArray();
+        if (reasons.Length > 0 && !confirmMultipleRows)
+            throw new UpdateConfirmationRequiredException(reasons);
+        return groups;
+    }
+
+    // Every target statement of every update runs in one transaction: if one fails, nothing is committed.
+    private IReadOnlyList<int> ExecuteInTransaction(
+        IReadOnlyList<IReadOnlyList<ModifyPlan>> groups,
+        Action<IReadOnlyList<int>>? verify = null)
     {
         if (dbConnection.State != ConnectionState.Open)
             dbConnection.Open();
 
         using var transaction = dbConnection.BeginTransaction();
-        var affectedRows = 0;
-        foreach (var plan in plans)
+        var affectedPerUpdate = new int[groups.Count];
+        for (var index = 0; index < groups.Count; index++)
         {
-            using var cmd = CreateDbCommand(plan.StatementSql, plan.Parameters);
-            cmd.Transaction = transaction;
-            affectedRows += cmd.ExecuteNonQuery();
+            foreach (var plan in groups[index])
+            {
+                using var cmd = CreateDbCommand(plan.StatementSql, plan.Parameters);
+                cmd.Transaction = transaction;
+                affectedPerUpdate[index] += cmd.ExecuteNonQuery();
+            }
         }
 
+        verify?.Invoke(affectedPerUpdate);
         transaction.Commit();
-        return affectedRows;
+        return affectedPerUpdate;
     }
 
     public string ToUpdateSql(Expression source, IReadOnlyDictionary<string, object?> values)

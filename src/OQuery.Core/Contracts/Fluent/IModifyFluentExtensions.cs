@@ -21,6 +21,29 @@ public static partial class FluentQueryExtensions
     public static string ToUpdateSql(this IOQuery source, IReadOnlyDictionary<string, object?> values)
         => GetModifyProvider(source.Provider).ToUpdateSql(source.Expression, values);
 
+    /// <summary>
+    /// Runs several updates in one transaction, in order. Each item has its own Where and assignments, and all
+    /// items must target the same root entity. Returns the affected row count of each item. If any item needs
+    /// confirmation and <paramref name="confirmMultipleRows"/> is false, nothing is changed.
+    /// </summary>
+    public static IReadOnlyList<int> UpdateBatch(
+        IReadOnlyList<(IOQuery Query, IReadOnlyDictionary<string, object?> Values)> updates,
+        bool confirmMultipleRows = false,
+        Action<IReadOnlyList<int>>? verify = null)
+    {
+        if (updates.Count == 0)
+            return [];
+
+        var provider = GetModifyProvider(updates[0].Query.Provider);
+        if (updates.Any(update => GetModifyProvider(update.Query.Provider).RootEntityName != provider.RootEntityName))
+            throw new NotSupportedException("All updates in one batch must target the same root entity.");
+
+        return provider.ExecuteUpdates(
+            updates.Select(update => (update.Query.Expression, update.Values)).ToList(),
+            confirmMultipleRows,
+            verify);
+    }
+
     private static OQueryProvider GetModifyProvider(IOQueryProvider provider)
         => provider as OQueryProvider
             ?? throw new NotSupportedException(
