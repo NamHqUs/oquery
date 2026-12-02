@@ -75,17 +75,9 @@ public static class MetadataLoader
                 entity.IsRawSql),
             StringComparer.OrdinalIgnoreCase);
 
-        foreach (var relation in domain.Relations ?? [])
-        {
-            if (!entities.TryGetValue(relation.SourceEntity, out var source) || !entities.TryGetValue(relation.TargetEntity, out var target))
-                throw new InvalidDataException($"Relation '{relation.SourceRelationName}' references an entity that is not in the domain.");
-
-            var lookupKeys = relation.SourceFields.Zip(relation.TargetFields, (sourceField, targetField) => new RelationItem(sourceField, targetField)).ToList();
-            var collectionKeys = relation.TargetFields.Zip(relation.SourceFields, (targetField, sourceField) => new RelationItem(targetField, sourceField)).ToList();
-
-            source.Relations!.Add(new Relation(relation.SourceRelationName, target.Name, RelationType.Lookup, lookupKeys));
-            target.Relations!.Add(new Relation(relation.TargetRelationName, source.Name, RelationType.Collection, collectionKeys));
-        }
+        RelationClassifier.Apply(entities, (domain.Relations ?? []).Select(relation => new RelationDefinition(
+            relation.SourceEntity, relation.SourceFields, relation.SourceRelationName,
+            relation.TargetEntity, relation.TargetFields, relation.TargetRelationName)));
 
         return entities.Values;
     }
