@@ -27,6 +27,22 @@ public sealed class QueryRequestExecutionTests : QueryTestBase
     }
 
     [Test]
+    public void DefinitionExpandsNestedWildcardProjection()
+    {
+        var definition = new QueryStatement("User")
+        {
+            Projections = QueryDefinitionJsonParser.ParseProjection("Name, Manager.Manager.*"),
+            Filter = QueryDefinitionJsonParser.ParseFilter("Name = 'Frank'"),
+        };
+
+        var records = _db.Query(definition).ToList();
+
+        Assert.That(records, Has.Count.EqualTo(1));
+        Assert.That(records[0]["Manager.Manager.Name"], Is.EqualTo("Bob"));
+        Assert.That(records[0].Keys, Does.Contain("Manager.Manager.Id"));
+    }
+
+    [Test]
     public void DefinitionExecutesWithProjectionAndFilter()
     {
         var definition = new QueryStatement("User")

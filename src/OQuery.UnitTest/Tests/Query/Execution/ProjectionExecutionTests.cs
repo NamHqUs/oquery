@@ -53,6 +53,20 @@ public sealed class ProjectionExecutionTests : QueryTestBase
 
     [TestCase(false)]
     [TestCase(true)]
+    public async Task _02_Field_Wildcard_Lookup_And_NestedLookup(bool useAsync)
+    {
+        var data = await Execute(
+            _db.Query("User").Select("Name", "Manager.*", "Manager.Manager.*").Where(e => e["Name"] == "Frank"),
+            useAsync);
+
+        Assert.That(data, Has.Count.EqualTo(1));
+        Assert.That(data[0]["Manager.Name"], Is.EqualTo("David"));
+        Assert.That(data[0]["Manager.Manager.Name"], Is.EqualTo("Bob"));
+        Assert.That(data[0].Keys, Does.Contain("Manager.Manager.Age"));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
     public async Task _02_Field_NestedDataRecord(bool useAsync)
     {
         var query = _db.Query("User").Select(new Dictionary<string, object?>

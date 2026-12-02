@@ -38,6 +38,30 @@ class QueryCompilationResolver(
         return ApplyJoin(tableContext, joinedData);
     }
 
+    public static bool IsWildcardPath(string fieldPath)
+        => fieldPath == "*" || fieldPath.EndsWith(".*", StringComparison.Ordinal);
+
+    // Expands `*` (the context's fields) or `Path.*` (the fields of a relation path, multi-hop allowed).
+    // Each column is aliased with its full path, so Manager.* yields Manager.Name, not Name.
+    public IEnumerable<ProjectionItem> ExpandWildcardProjection(
+        TableExpression tableContext,
+        string wildcardPath,
+        string? aliasPrefix = null)
+    {
+        var relationPath = wildcardPath == "*" ? null : wildcardPath[..^2];
+        var wildcardTable = relationPath is null
+            ? tableContext
+            : ResolveTableContext(tableContext, relationPath);
+        var prefix = relationPath is null
+            ? aliasPrefix
+            : string.IsNullOrEmpty(aliasPrefix) ? relationPath : $"{aliasPrefix}.{relationPath}";
+
+        foreach (var field in GetFields(wildcardTable))
+            yield return new ProjectionItem(
+                new FieldExpression(wildcardTable.Alias, field),
+                prefix is null ? field.Name : $"{prefix}.{field.Name}");
+    }
+
     public IFunctionProvider FunctionProvider => functionProvider;
 
     public AggregateExpression CreateCountAggregate(TableExpression tableContext, string fieldName)

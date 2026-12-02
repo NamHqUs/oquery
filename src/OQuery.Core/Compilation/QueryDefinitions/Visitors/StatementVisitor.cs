@@ -780,15 +780,10 @@ internal sealed class QueryDefinitionVisitor(QueryCompilationResolver queryConte
         ProjectionDefinition projection)
     {
         if (projection.Field is FieldDefinition { FieldName: var fieldName } &&
-            (fieldName == "*" || fieldName.EndsWith(".*", StringComparison.Ordinal)))
+            QueryCompilationResolver.IsWildcardPath(fieldName))
         {
-            var wildcardTable = fieldName == "*"
-                ? table
-                : queryContext.ResolveTableContext(table, fieldName[..^2]);
-            foreach (var field in queryContext.GetFields(wildcardTable))
-                yield return new ProjectionItem(
-                    new FieldExpression(wildcardTable.Alias, field),
-                    field.Name);
+            foreach (var item in queryContext.ExpandWildcardProjection(table, fieldName))
+                yield return item;
             yield break;
         }
 

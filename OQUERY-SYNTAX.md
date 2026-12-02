@@ -75,8 +75,9 @@ The select-all and source-context wildcard semantics are defined centrally in
 
 A wildcard can be combined with other projection items. `*` expands to the
 source's fields and `Relation.*` expands to the relation's fields under their
-own names (for example `FirstName`, not `Customer.FirstName`); other items
-are appended after the expanded fields:
+full path (for example `Customer.FirstName`). A multi-hop path works the same
+way: `Orders.Items.*` expands to `Orders.Items.<Field>`. Other items are
+appended after the expanded fields:
 
 ```text
 Orders: *, Customer.FirstName

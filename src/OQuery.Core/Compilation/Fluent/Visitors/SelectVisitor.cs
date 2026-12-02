@@ -112,19 +112,10 @@ class SelectVisitor(TableExpression tableContext, QueryCompilationResolver query
             yield break;
         }
 
-        var wildcardPath = value as string;
-        if (wildcardPath == "*" ||
-            wildcardPath?.EndsWith(".*", StringComparison.Ordinal) == true)
+        if (value is string wildcardPath && QueryCompilationResolver.IsWildcardPath(wildcardPath))
         {
-            var wildcardTable = wildcardPath == "*"
-                ? tableContext
-                : QueryContext.ResolveTableContext(tableContext, wildcardPath[..^2]);
-            foreach (var field in QueryContext.GetFields(wildcardTable))
-                yield return new ProjectionItem(
-                    new FieldExpression(
-                        wildcardTable.Alias,
-                        field),
-                    parentKey == null ? field.Name : $"{parentKey}.{field.Name}");
+            foreach (var item in QueryContext.ExpandWildcardProjection(tableContext, wildcardPath, parentKey))
+                yield return item;
             yield break;
         }
 
