@@ -557,15 +557,34 @@ class QueryCompilationResolver(
         rewritten = null!;
         if (!TryGetWindowAggregateName(expression, out var aggregateName) ||
             expression.Arguments is not [FieldDefinition { FieldName: var receiver }] ||
-            receiver.Contains('.') ||
-            tableContext.AuthorizedFields.Any(field => string.Equals(field.Name, receiver, StringComparison.OrdinalIgnoreCase)) ||
-            tableContext.Entity.Relations?.Any(relation =>
-                relation.Type == RelationType.Collection &&
-                string.Equals(relation.Name, receiver, StringComparison.OrdinalIgnoreCase)) != true)
+            !IsCollectionRelationPath(tableContext, receiver))
             return false;
 
         rewritten = new FunctionFieldDefinition($"{receiver}.{aggregateName}", []);
         return true;
+    }
+
+    // A dotted path such as Members.Members is a collection only when every segment is a relation and the last one is a collection.
+    private bool IsCollectionRelationPath(TableExpression tableContext, string receiver)
+    {
+        if (!receiver.Contains('.'))
+            return !tableContext.AuthorizedFields.Any(field => string.Equals(field.Name, receiver, StringComparison.OrdinalIgnoreCase)) &&
+                   tableContext.Entity.Relations?.Any(relation =>
+                       relation.Type == RelationType.Collection &&
+                       string.Equals(relation.Name, receiver, StringComparison.OrdinalIgnoreCase)) == true;
+
+        var entity = tableContext.Entity;
+        Relation? last = null;
+        foreach (var segment in receiver.Split('.'))
+        {
+            last = entity.Relations?.FirstOrDefault(relation =>
+                string.Equals(relation.Name, segment, StringComparison.OrdinalIgnoreCase));
+            if (last is null)
+                return false;
+            entity = metaProvider.GetEntity(last.RefEntity);
+        }
+
+        return last?.Type == RelationType.Collection;
     }
 
     private bool TryGetWindowAggregateName(FunctionFieldDefinition expression, out string aggregateName)
@@ -1185,6 +1204,16 @@ class QueryCompilationResolver(
                         !BuiltinSqlFunctions.IsAggregate(definition.Name))
             return false;
 
+        // Count(Members) and Count(Members.Members) count the rows of a collection path, i.e. Members.Count().
+        if (expression.Arguments is [FieldDefinition { FieldName: var collectionPath }] &&
+            string.Equals(definition.Name, "Count", StringComparison.OrdinalIgnoreCase) &&
+            IsCollectionRelationPath(tableContext, collectionPath))
+        {
+            receiver = collectionPath;
+            rewritten = expression with { Arguments = [] };
+            return true;
+        }
+
         var fieldArguments = expression.Arguments.SelectMany(FieldTexts).ToArray();
         // Any/NotAny are correlated EXISTS predicates, not a collection receiver for the aggregate.
         var match = (tableContext.Entity.Relations ?? [])
@@ -1340,13 +1369,16 @@ class QueryCompilationResolver(
         // Hops after the grouped relation are joined inside the grouped source, so the
         // aggregate reads the same flat row set as an equivalent single-hop argument path.
         var aggregateSource = ApplyJoin(grouped.Source, innerSteps);
+        var isCount = string.Equals(aggregateDefinition.FunctionName, "Count", StringComparison.OrdinalIgnoreCase);
         _state.AggregateScopes.Push(new FunctionAggregateScope(grouped, tableContext, relation));
         FunctionSqlExpression function;
         try
         {
-            function = ParseFunctionExpression(aggregateSource, aggregateDefinition, 0) as FunctionSqlExpression
-                ?? throw new InvalidOperationException(
-                    $"Aggregate function [{aggregateDefinition.FunctionName}] did not produce a SQL function.");
+            function = innerSteps.Length > 0 && isCount && aggregateDefinition.Arguments is null or []
+                ? CountMatchedInnerRows(aggregateSource, innerSteps[^1].relation)
+                : ParseFunctionExpression(aggregateSource, aggregateDefinition, 0) as FunctionSqlExpression
+                    ?? throw new InvalidOperationException(
+                        $"Aggregate function [{aggregateDefinition.FunctionName}] did not produce a SQL function.");
         }
         finally
         {
@@ -1355,8 +1387,18 @@ class QueryCompilationResolver(
 
         var aggregateAlias = grouped.AddAggregate(function);
         var value = new FieldExpression(grouped.Alias, new Field(aggregateAlias, aggregateAlias));
-        var isCount = string.Equals(aggregateDefinition.FunctionName, "Count", StringComparison.OrdinalIgnoreCase);
         return new AggregateExpression(grouped, function, groupedJoinValue: value, groupedJoinCount: isCount);
+    }
+
+    // Hops after the grouped relation are LEFT JOINs, so COUNT(1) would also count unmatched rows.
+    // Counting the last hop's join key counts only matched rows, the same as Count(Id).
+    private FunctionSqlExpression CountMatchedInnerRows(TableExpression innerTable, Relation lastRelation)
+    {
+        var key = lastRelation.RefKeys[0];
+        var definition = functionProvider.GetFunction("Count");
+        return new FunctionSqlExpression(
+            definition,
+            [new FunctionSqlExpressionArgument(new FieldExpression(innerTable.Alias, new Field(key.RefDbColumn, key.RefDbColumn)))]);
     }
 
     private JoinExpression BuildJoinPath(TableExpression table, TableExpression joinedTable, Relation relation, bool reverse = false)

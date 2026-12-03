@@ -271,6 +271,36 @@ public sealed class AggregateProjectionTests : QueryTestBase
     }
 
     [Test]
+    public void CollectionField_Projection_Count_NestedWithoutArgument_MatchesCountOfId()
+    {
+        var data = _db.Query("User")
+            .Select("Name", "Members.Count()", "Members.Members.Count()", "Members.Members.Count(Id)")
+            .ToList();
+
+        Assert.That(data, Is.Not.Empty);
+        Assert.That(
+            data.All(record => Convert.ToDecimal(record["Members.Members.Count()"] ?? 0m) ==
+                               Convert.ToDecimal(record["Members.Members.Count(Id)"] ?? 0m)),
+            Is.True);
+    }
+
+    [Test]
+    public void CollectionField_Projection_RootCount_MatchesReceiverForm_WithSkip()
+    {
+        var data = _db.Query("User")
+            .Select("Name", "Count(Members)", "Members.Count()", "Count(Members.Members)", "Members.Members.Count(Id)")
+            .Skip(2)
+            .Take(10)
+            .ToList();
+
+        Assert.That(data, Is.Not.Empty);
+        Assert.That(data.All(record => Equals(record["Count(Members)"], record["Members.Count()"])), Is.True);
+        Assert.That(
+            data.All(record => Equals(record["Count(Members.Members)"], record["Members.Members.Count(Id)"])),
+            Is.True);
+    }
+
+    [Test]
     public void CollectionAggregate_IsIndependentOfCollectionDetailProjection()
     {
         var countOnly = _db.Query("User")
