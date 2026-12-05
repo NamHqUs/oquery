@@ -736,14 +736,15 @@ current result rows. They do not collapse rows and do not create a `GROUP BY`.
 Supported functions:
 
 ```text
-CountOver(expression, optionalPartition)
-SumOver(expression, optionalPartition)
-AverageOver(expression, optionalPartition)
-MaxOver(expression, optionalPartition)
-MinOver(expression, optionalPartition)
+CountOver(expression, partition1, partition2, ...)
+SumOver(expression, partition1, partition2, ...)
+AverageOver(expression, partition1, partition2, ...)
+MaxOver(expression, partition1, partition2, ...)
+MinOver(expression, partition1, partition2, ...)
 ```
 
-The first argument is required. The second argument is optional:
+The first argument is required. Partition keys are optional, and any number of
+them may follow, separated by commas:
 
 ```text
 CountOver(Member.Id)
@@ -755,7 +756,7 @@ generates:
 COUNT(Member.Id) OVER ()
 ```
 
-With a partition:
+With one partition key:
 
 ```text
 CountOver(Member.Id, Manager.Id)
@@ -766,6 +767,33 @@ generates:
 ```sql
 COUNT(Member.Id) OVER (PARTITION BY Manager.Id)
 ```
+
+With several partition keys, every key is listed in the same `PARTITION BY`:
+
+```text
+Products:
+  Category,
+  Items.Order.Channel,
+  CountOver(distinct Items.OrderId, Category, Items.Order.Channel) OrdersContainingCategory
+```
+
+generates a window over `(Category, Items.Order.Channel)` pairs.
+
+A collection can also be the receiver. The window then ranges over the detail
+rows of that collection. Inside the receiver, the first argument and any path
+whose head is a field or relation of the collection resolve under the
+collection. Any other path is a root path, and a leading alias such as `p.` is
+dropped:
+
+```text
+p is Products:
+  Category,
+  Items.Order.Channel,
+  Items.CountOver(distinct OrderId, p.Category, Order.Channel) s1,
+  CountOver(distinct Items.OrderId, Category, Items.Order.Channel) s2
+```
+
+`s1` and `s2` produce the same value on every row.
 
 Examples:
 
@@ -794,6 +822,22 @@ Employees: Id,
 
 `*Over` is explicit syntax for a window scalar. It must not be classified as
 a grouping aggregate and must not move a row predicate to `HAVING`.
+
+Any `*Over` function accepts `distinct` as its first argument to count or
+aggregate unique values within each partition:
+
+```text
+Products:
+  Category,
+  CountOver(distinct Items.OrderId, Category) Count
+```
+
+Most engines reject `COUNT(DISTINCT ...) OVER (...)`, so OQuery renders a
+distinct window through a derived table. The derived table repeats the query's
+joins and WHERE clause, groups by every partition key, and is LEFT JOINed back
+on all of them. Each key uses a NULL-safe comparison, so a NULL key matches the
+NULL group. The result matches the window definition on every dialect, and the
+rows keep their detail grain.
 
 ## 11. Projection alias dependencies
 

@@ -12,6 +12,7 @@ internal sealed class SqlStatementGenerator(ISqlDialect dialect)
     private IReadOnlyDictionary<string, IEntity> _entities = new Dictionary<string, IEntity>();
     private string? _projectionSourceAlias;
     private string? _recursiveSourceAlias;
+    private Dictionary<FunctionSqlExpression, string>? _distinctWindowColumns;
 
     public SqlStatement Generate(TableExpression query, IEnumerable<DbParameter> parameters)
     {
@@ -122,6 +123,13 @@ internal sealed class SqlStatementGenerator(ISqlDialect dialect)
         var hasGroupedAggregate = projectionItems
             .Any(item => item.Item.ContainsGroupedAggregate());
 
+        var previousDistinctWindowColumns = _distinctWindowColumns;
+        var distinctWindows = RenderDistinctWindows(
+            query,
+            projectionItems.Select(item => item.Item).Concat(query.Orders.Select(order => order.Expression)),
+            whereExpressions);
+        _distinctWindowColumns = distinctWindows.Columns;
+
         var select = exists
             ? "1"
             : projectionItems.Any()
@@ -169,7 +177,7 @@ internal sealed class SqlStatementGenerator(ISqlDialect dialect)
             ? recursiveJoinRendering.AdditionalWhereConditions
             : [];
         var distinct = query.IsDistinct ? "DISTINCT " : string.Empty;
-        var text = $"SELECT {distinct}{select}\nFROM {recursiveJoinRendering.FromClause}";
+        var text = $"SELECT {distinct}{select}\nFROM {recursiveJoinRendering.FromClause}{distinctWindows.Joins}";
 
         var renderedWhereExpressions = recursiveJoinConditions
             .Concat(whereExpressions.Select(RenderExpression))
@@ -223,6 +231,7 @@ internal sealed class SqlStatementGenerator(ISqlDialect dialect)
             text = RenderCommonTableExpressions(query) + text;
 
         _recursiveSourceAlias = previousRecursiveSourceAlias;
+        _distinctWindowColumns = previousDistinctWindowColumns;
         return text;
     }
 
@@ -569,6 +578,64 @@ internal sealed class SqlStatementGenerator(ISqlDialect dialect)
         return dialect.RenderOrder(expression, order.Descending);
     }
 
+    // COUNT(DISTINCT x) OVER (PARTITION BY p) is rejected by most engines, so each distinct window becomes a LEFT JOIN
+    // to a derived table that repeats the query's FROM and WHERE, groups by the partition, and joins back on it.
+    private (string Joins, Dictionary<FunctionSqlExpression, string> Columns) RenderDistinctWindows(
+        TableExpression query,
+        IEnumerable<SqlExpression> expressions,
+        IReadOnlyList<SqlExpression> whereExpressions)
+    {
+        var windows = expressions.SelectMany(FindDistinctWindows)
+            .Distinct<FunctionSqlExpression>(ReferenceEqualityComparer.Instance)
+            .ToArray();
+        var columns = new Dictionary<FunctionSqlExpression, string>(ReferenceEqualityComparer.Instance);
+        if (windows.Length == 0)
+            return (string.Empty, columns);
+
+        var joins = new StringBuilder();
+        var valueColumn = dialect.QuoteIdentifier("v");
+        var whereSql = whereExpressions.Count == 0
+            ? string.Empty
+            : "\nWHERE " + string.Join("\n\tAND ", whereExpressions.Select(RenderExpression));
+
+        foreach (var window in windows)
+        {
+            var alias = dialect.QuoteIdentifier($"__dw{columns.Count}");
+            var value = RenderExpression(((FunctionSqlExpressionArgument)window.Arguments[0]!).Expression);
+            var partitions = window.Arguments.Skip(1)
+                .OfType<FunctionSqlExpressionArgument>()
+                .Select(argument => RenderExpression(argument.Expression))
+                .ToArray();
+            var keyColumns = partitions.Select((_, index) => dialect.QuoteIdentifier($"k{index}")).ToArray();
+            var aggregate = window.Definition.WindowOf!.ToUpperInvariant();
+            var keySelect = string.Concat(partitions.Select((partition, index) => $"{partition} {keyColumns[index]}, "));
+            var groupBy = partitions.Length == 0 ? string.Empty : $"\nGROUP BY {string.Join(", ", partitions)}";
+            var condition = partitions.Length == 0
+                ? "1 = 1"
+                : string.Join(" AND ", partitions.Select((partition, index) =>
+                    $"({alias}.{keyColumns[index]} = {partition} OR ({alias}.{keyColumns[index]} IS NULL AND {partition} IS NULL))"));
+
+            var derived = $"SELECT {keySelect}{aggregate}(DISTINCT {value}) {valueColumn}\nFROM {RenderContextSource(query)}{whereSql}{groupBy}";
+            joins.Append($"\n\tLEFT JOIN (\n{derived}\n) {alias} ON {condition}");
+            columns[window] = $"{alias}.{valueColumn}";
+        }
+
+        return (joins.ToString(), columns);
+    }
+
+    private static IEnumerable<FunctionSqlExpression> FindDistinctWindows(SqlExpression expression)
+        => expression switch
+        {
+            FunctionSqlExpression { IsDistinct: true, Definition.WindowOf: not null } window => [window],
+            FunctionSqlExpression function => function.Arguments
+                .OfType<FunctionSqlExpressionArgument>()
+                .SelectMany(argument => FindDistinctWindows(argument.Expression)),
+            BinarySqlExpression binary => FindDistinctWindows(binary.Left)
+                .Concat(FindDistinctWindows(binary.Right)),
+            ProjectionExpression projection => FindDistinctWindows(projection.Expression),
+            _ => []
+        };
+
     private static FieldExpression? FindFirstFieldExpression(SqlExpression expression)
         => expression switch
         {
@@ -636,6 +703,9 @@ internal sealed class SqlStatementGenerator(ISqlDialect dialect)
                 ? RenderAggregateSelect(aggregate)
                 : $"({RenderAggregate(aggregate)})",
 
+            FunctionSqlExpression function when _distinctWindowColumns is { } windowColumns &&
+                windowColumns.TryGetValue(function, out var windowColumn) =>
+                windowColumn,
             FunctionSqlExpression function =>
                 RenderFunction(function),
 
@@ -777,6 +847,9 @@ internal sealed class SqlStatementGenerator(ISqlDialect dialect)
                     $"Unsupported function argument type [{argument.GetType().Name}].")
             })
             .ToArray();
+        // Extra partition keys of a window function share its single PARTITION BY placeholder.
+        if (function.Definition.WindowOf is not null && arguments.Length > function.Definition.Arguments.Count)
+            arguments = [arguments[0], string.Join(", ", arguments.Skip(1))];
         if (function.Arguments.Count == 2 &&
             function.Arguments[1] is FunctionSqlTokenArgument { Token: "*" } &&
             TryGetAggregateOverName(function.Definition.Name, out var aggregateName))

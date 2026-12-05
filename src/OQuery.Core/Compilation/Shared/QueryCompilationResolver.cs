@@ -104,7 +104,10 @@ class QueryCompilationResolver(
         if (!isMetadataField &&
             projectionItem
                 is { Alias: var alias, Item: var projection })
-            return new ProjectionAliasExpression(alias, projection.Type);
+            // A plain field projection is the same column, so reusing it avoids an extra projection layer.
+            return projection is FieldExpression
+                ? projection
+                : new ProjectionAliasExpression(alias, projection.Type);
         if (!isMetadataField &&
             tableContext.PendingProjectionAliases.TryGetValue(fieldPath, out var pendingType))
             return new ProjectionAliasExpression(fieldPath, pendingType);
@@ -302,6 +305,9 @@ class QueryCompilationResolver(
 
     private SqlExpression ParseFunctionExpression(TableExpression tableContext, FunctionFieldDefinition expression, int depth)
     {
+        if (TryRewriteCollectionWindow(tableContext, expression, out var collectionWindow))
+            return ParseFunctionExpression(tableContext, collectionWindow, depth + 1);
+
         if (TryRewriteWindowOverCollection(tableContext, expression, out var collectionCall))
             return ParseFunctionExpression(tableContext, collectionCall, depth + 1);
 
@@ -325,14 +331,16 @@ class QueryCompilationResolver(
             return ParseFieldReceiverFunction(tableContext, expression, depth);
 
         var definition = functionProvider.GetFunction(expression.FunctionName);
-        if (expression.IsDistinct && !BuiltinSqlFunctions.IsAggregate(definition.Name))
+        if (expression.IsDistinct && !BuiltinSqlFunctions.IsAggregate(definition.Name) && definition.WindowOf is null)
             throw new FormatException(
                 $"Distinct is only supported for aggregate functions, not [{definition.Name}].");
         var suppliedArguments = expression.Arguments
             ?? throw new FormatException("A function's arguments cannot be null.");
         var minimumArgumentCount = definition.Arguments.Count(argument => !argument.Optional);
+        // A window function takes any number of trailing partition keys, bound to its last declared argument.
+        var variadicPartitions = definition.WindowOf is not null;
         if (suppliedArguments.Length < minimumArgumentCount ||
-            suppliedArguments.Length > definition.Arguments.Count)
+            (!variadicPartitions && suppliedArguments.Length > definition.Arguments.Count))
             throw new FormatException($"Unsupported function or argument count [{expression.FunctionName}].");
 
         // Trailing-bound functions fill the leading optional slots with their defaults first.
@@ -364,7 +372,15 @@ class QueryCompilationResolver(
             TryParseContextAggregate(tableContext, expression, definition, depth, out var contextAggregate))
             return contextAggregate;
 
-        return new FunctionSqlExpression(definition, arguments, expression.IsDistinct);
+        var boundArguments = arguments.ToList();
+        for (var index = definition.Arguments.Count; index < suppliedArguments.Length; index++)
+            boundArguments.Add(ParseFunctionArgument(
+                tableContext,
+                definition.Arguments[^1],
+                suppliedArguments[index],
+                depth + 1));
+
+        return new FunctionSqlExpression(definition, boundArguments, expression.IsDistinct);
     }
 
     /// <summary>
@@ -546,6 +562,105 @@ class QueryCompilationResolver(
         return TryParseRelationAggregate(tableContext, relationPath, aggregateDefinition, depth, out aggregate);
     }
 
+
+    // "Items.CountOver(distinct OrderId, p.Category, Order.Channel)" is a window over the Items collection. The first
+    // argument resolves under Items; a partition path resolves under Items when its head is an Items field or relation,
+    // otherwise it is a root context alias (p.Category -> Category) or a root path.
+    private bool TryRewriteCollectionWindow(
+        TableExpression tableContext,
+        FunctionFieldDefinition expression,
+        out FunctionFieldDefinition rewritten)
+    {
+        rewritten = null!;
+        var separator = expression.FunctionName.LastIndexOf('.');
+        if (separator < 0)
+            return false;
+        var receiver = expression.FunctionName[..separator];
+        var windowName = expression.FunctionName[(separator + 1)..];
+        if (!functionProvider.TryGetFunction(windowName, out var definition) ||
+            definition.WindowOf is null ||
+            !IsCollectionRelationPath(tableContext, receiver))
+            return false;
+
+        var collection = ResolveCollectionEntity(tableContext, receiver);
+        var collectionNames = CollectMemberNames(collection);
+        var rootNames = CollectMemberNames(tableContext.Entity);
+        var arguments = (expression.Arguments ?? [])
+            .Select((argument, index) => ResolveCollectionWindowField(
+                argument,
+                receiver,
+                index == 0,
+                collectionNames,
+                rootNames))
+            .ToArray();
+        rewritten = expression with { FunctionName = windowName, Arguments = arguments };
+        return true;
+    }
+
+    private static IFieldDefinition ResolveCollectionWindowField(
+        IFieldDefinition field,
+        string receiver,
+        bool forceReceiver,
+        ISet<string> collectionNames,
+        ISet<string> rootNames)
+        => field switch
+        {
+            FieldDefinition leaf => leaf with
+            {
+                FieldName = ResolveCollectionWindowPath(receiver, leaf.FieldName, forceReceiver, collectionNames, rootNames)
+            },
+            FunctionFieldDefinition function => function with
+            {
+                Arguments = function.Arguments
+                    .Select(argument => ResolveCollectionWindowField(argument, receiver, forceReceiver, collectionNames, rootNames))
+                    .ToArray()
+            },
+            GroupFieldDefintion group => group with
+            {
+                Fields = group.Fields
+                    .Select(child => ResolveCollectionWindowField(child, receiver, forceReceiver, collectionNames, rootNames))
+                    .ToArray()
+            },
+            _ => field
+        };
+
+    private static string ResolveCollectionWindowPath(
+        string receiver,
+        string path,
+        bool forceReceiver,
+        ISet<string> collectionNames,
+        ISet<string> rootNames)
+    {
+        if (forceReceiver)
+            return $"{receiver}.{path}";
+
+        var dot = path.IndexOf('.');
+        var head = dot < 0 ? path : path[..dot];
+        if (collectionNames.Contains(head))
+            return $"{receiver}.{path}";
+        if (rootNames.Contains(head) || dot < 0)
+            return path;
+        return path[(dot + 1)..];
+    }
+
+    private IEntity ResolveCollectionEntity(TableExpression tableContext, string receiver)
+    {
+        var entity = tableContext.Entity;
+        foreach (var segment in receiver.Split('.'))
+        {
+            var relation = entity.Relations!.First(candidate =>
+                string.Equals(candidate.Name, segment, StringComparison.OrdinalIgnoreCase));
+            entity = metaProvider.GetEntity(relation.RefEntity);
+        }
+
+        return entity;
+    }
+
+    private HashSet<string> CollectMemberNames(IEntity entity)
+        => metaProvider.GetFields(entity)
+            .Select(field => field.Name)
+            .Concat(entity.Relations?.Select(relation => relation.Name) ?? [])
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     // A window stage ("Source.Avg()") or a window call ("CountOver(Relation)") over a collection relation is the
     // collection aggregate over that relation. The aggregate is read from the window function's catalog link.
