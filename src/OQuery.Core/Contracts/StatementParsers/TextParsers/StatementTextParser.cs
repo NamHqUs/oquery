@@ -649,6 +649,59 @@ public static class QueryDefinitionOQueryParser
         };
     }
 
+    // Packs projections into lines no wider than ProjectionLineWidth. An item with StartsLine begins a new line, and a line that breaks keeps its trailing ", ".
+    // The first line starts with firstLinePrefix and later lines with continuationIndent. A projection wider than the limit still gets a line of its own.
+    private const int ProjectionLineWidth = 120;
+
+    private sealed record ProjectionItem(string Text, bool StartsLine);
+
+    // A custom field (computed, constant, or aliased) gets a line of its own, and so does the first field of another relation.
+    private static List<ProjectionItem> LayoutProjections(IReadOnlyList<ProjectionDefinition> projections)
+    {
+        var items = new List<ProjectionItem>(projections.Count);
+        string? previousRelation = null;
+        for (var index = 0; index < projections.Count; index++)
+        {
+            var relation = RelationOf(projections[index]);
+            var startsLine = index > 0 && (relation is null || previousRelation is null || relation != previousRelation);
+            items.Add(new ProjectionItem(projections[index].ToText(), startsLine));
+            previousRelation = relation;
+        }
+        return items;
+    }
+
+    // The relation a plain field belongs to: "Items" for Items.Quantity and "" for a root field. Custom fields have none.
+    private static string? RelationOf(ProjectionDefinition projection)
+    {
+        if (projection.Alias is not null || projection.Field is not FieldDefinition field)
+            return null;
+        var dot = field.FieldName.LastIndexOf('.');
+        return dot < 0 ? string.Empty : field.FieldName[..dot];
+    }
+
+    private static List<string> WrapProjections(string firstLinePrefix, IReadOnlyList<ProjectionItem> items, string continuationIndent)
+    {
+        var lines = new List<string>();
+        var current = firstLinePrefix;
+        var lineHasProjection = false;
+        for (var index = 0; index < items.Count; index++)
+        {
+            var item = index == items.Count - 1 ? items[index].Text : items[index].Text + ",";
+            if (!lineHasProjection)
+                current += item;
+            else if (!items[index].StartsLine && current.Length + 2 + item.Length <= ProjectionLineWidth)
+                current += " " + item;
+            else
+            {
+                lines.Add(current + " ");
+                current = continuationIndent + item;
+            }
+            lineHasProjection = true;
+        }
+        lines.Add(current);
+        return lines;
+    }
+
     private static void WriteBlock(
         List<string> lines,
         string name,
@@ -659,35 +712,21 @@ public static class QueryDefinitionOQueryParser
         var header = string.Equals(name, entity, StringComparison.OrdinalIgnoreCase)
             ? FormatIdentifier(name)
             : $"{FormatIdentifier(name)} is {FormatIdentifier(entity)}";
-        var projections = (definition.Projections ?? []).Select(field => field.ToText()).ToArray();
+        var projections = LayoutProjections(definition.Projections ?? []);
         var projectionPrefix = definition.IsDistinct ? "distinct " : string.Empty;
-        var projectionText = string.Join(", ", projections);
+        var continuationIndent = $"{indent}    ";
         var joins = definition.Joins ?? [];
         if (joins.Count > 0)
         {
             lines.Add($"{indent}{header}:");
             foreach (var relation in joins)
                 lines.Add($"{indent}  {FormatJoin(relation)}");
-            for (var index = 0; index < projections.Length; index++)
-            {
-                var suffix = index == projections.Length - 1 ? string.Empty : ",";
-                lines.Add(index == 0
-                    ? $"{indent}  Select {projectionPrefix}{projections[index]}{suffix}"
-                    : $"{indent}    {projections[index]}{suffix}");
-            }
-        }
-        else if (projectionText.Length <= 120 || projections.Length < 2)
-        {
-            lines.Add($"{indent}{header}: {projectionPrefix}{projectionText}");
+            if (projections.Count > 0)
+                lines.AddRange(WrapProjections($"{indent}  Select {projectionPrefix}", projections, continuationIndent));
         }
         else
         {
-            lines.Add($"{indent}{header}: {projectionPrefix}{projections[0]},");
-            for (var index = 1; index < projections.Length; index++)
-            {
-                var suffix = index == projections.Length - 1 ? string.Empty : ",";
-                lines.Add($"{indent}    {projections[index]}{suffix}");
-            }
+            lines.AddRange(WrapProjections($"{indent}{header}: {projectionPrefix}", projections, continuationIndent));
         }
         if (definition.Filter is not null)
             lines.Add($"{indent}  Where {definition.Filter.ToText().Replace(" <NULL>", string.Empty, StringComparison.Ordinal)}");
