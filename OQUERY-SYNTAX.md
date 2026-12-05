@@ -780,7 +780,9 @@ Products:
 generates a window over `(Category, Items.Order.Channel)` pairs.
 
 A collection can also be the receiver. The window then ranges over the detail
-rows of that collection. Inside the receiver, the first argument and any path
+rows of that collection. This applies to every `*Over` function (`CountOver`,
+`SumOver`, `AverageOver`, `MaxOver`, `MinOver`), with or without `distinct`.
+Inside the receiver, the first argument and any path
 whose head is a field or relation of the collection resolve under the
 collection. Any other path is a root path, and a leading alias such as `p.` is
 dropped:

@@ -13,6 +13,7 @@ internal sealed class SqlStatementGenerator(ISqlDialect dialect)
     private string? _projectionSourceAlias;
     private string? _recursiveSourceAlias;
     private Dictionary<FunctionSqlExpression, string>? _distinctWindowColumns;
+    private bool _collapseWindows;
 
     public SqlStatement Generate(TableExpression query, IEnumerable<DbParameter> parameters)
     {
@@ -124,10 +125,18 @@ internal sealed class SqlStatementGenerator(ISqlDialect dialect)
             .Any(item => item.Item.ContainsGroupedAggregate());
 
         var previousDistinctWindowColumns = _distinctWindowColumns;
-        var distinctWindows = RenderDistinctWindows(
-            query,
-            projectionItems.Select(item => item.Item).Concat(query.Orders.Select(order => order.Expression)),
-            whereExpressions);
+        var previousCollapseWindows = _collapseWindows;
+        // A DISTINCT query whose projections are partition keys and window aggregates over those keys is one grouped query.
+        var collapsedGroupKeys = projectionItemsOverride is null && !exists && !recursivePart
+            ? TryGetCollapsedGroupKeys(query, projectionItems, havingExpressions)
+            : null;
+        _collapseWindows = collapsedGroupKeys is not null;
+        var distinctWindows = collapsedGroupKeys is null
+            ? RenderDistinctWindows(
+                query,
+                projectionItems.Select(item => item.Item).Concat(query.Orders.Select(order => order.Expression)),
+                whereExpressions)
+            : (Joins: string.Empty, Columns: new Dictionary<FunctionSqlExpression, string>(ReferenceEqualityComparer.Instance));
         _distinctWindowColumns = distinctWindows.Columns;
 
         var select = exists
@@ -190,6 +199,9 @@ internal sealed class SqlStatementGenerator(ISqlDialect dialect)
                 text += "\n\tAND " + where;
         }
 
+        if (collapsedGroupKeys is { Count: > 0 })
+            text += "\nGROUP BY " + string.Join(", ", collapsedGroupKeys);
+
         if (hasGroupedAggregate)
         {
             var groupBy = query.GroupByExpressions
@@ -232,6 +244,7 @@ internal sealed class SqlStatementGenerator(ISqlDialect dialect)
 
         _recursiveSourceAlias = previousRecursiveSourceAlias;
         _distinctWindowColumns = previousDistinctWindowColumns;
+        _collapseWindows = previousCollapseWindows;
         return text;
     }
 
@@ -593,35 +606,129 @@ internal sealed class SqlStatementGenerator(ISqlDialect dialect)
             return (string.Empty, columns);
 
         var joins = new StringBuilder();
-        var valueColumn = dialect.QuoteIdentifier("v");
         var whereSql = whereExpressions.Count == 0
             ? string.Empty
             : "\nWHERE " + string.Join("\n\tAND ", whereExpressions.Select(RenderExpression));
 
-        foreach (var window in windows)
-        {
-            var alias = dialect.QuoteIdentifier($"__dw{columns.Count}");
-            var value = RenderExpression(((FunctionSqlExpressionArgument)window.Arguments[0]!).Expression);
-            var partitions = window.Arguments.Skip(1)
+        // Windows whose partition keys render identically share one derived table, with one aggregate column each.
+        var groups = windows
+            .Select(window => (Window: window, Partitions: window.Arguments.Skip(1)
                 .OfType<FunctionSqlExpressionArgument>()
                 .Select(argument => RenderExpression(argument.Expression))
-                .ToArray();
+                .ToArray()))
+            .GroupBy(entry => string.Join("\u0001", entry.Partitions), StringComparer.Ordinal)
+            .ToArray();
+
+        for (var groupIndex = 0; groupIndex < groups.Length; groupIndex++)
+        {
+            var group = groups[groupIndex].ToArray();
+            var partitions = group[0].Partitions;
+            var alias = dialect.QuoteIdentifier($"__dw{groupIndex}");
             var keyColumns = partitions.Select((_, index) => dialect.QuoteIdentifier($"k{index}")).ToArray();
-            var aggregate = window.Definition.WindowOf!.ToUpperInvariant();
             var keySelect = string.Concat(partitions.Select((partition, index) => $"{partition} {keyColumns[index]}, "));
+            var aggregates = group.Select((entry, index) =>
+            {
+                var value = RenderExpression(((FunctionSqlExpressionArgument)entry.Window.Arguments[0]!).Expression);
+                var valueColumn = dialect.QuoteIdentifier($"v{index}");
+                columns[entry.Window] = $"{alias}.{valueColumn}";
+                return $"{entry.Window.Definition.WindowOf!.ToUpperInvariant()}(DISTINCT {value}) {valueColumn}";
+            });
             var groupBy = partitions.Length == 0 ? string.Empty : $"\nGROUP BY {string.Join(", ", partitions)}";
             var condition = partitions.Length == 0
                 ? "1 = 1"
                 : string.Join(" AND ", partitions.Select((partition, index) =>
                     $"({alias}.{keyColumns[index]} = {partition} OR ({alias}.{keyColumns[index]} IS NULL AND {partition} IS NULL))"));
 
-            var derived = $"SELECT {keySelect}{aggregate}(DISTINCT {value}) {valueColumn}\nFROM {RenderContextSource(query)}{whereSql}{groupBy}";
+            var derived = $"SELECT {keySelect}{string.Join(", ", aggregates)}\nFROM {RenderContextSource(query)}{whereSql}{groupBy}";
             joins.Append($"\n\tLEFT JOIN (\n{derived}\n) {alias} ON {condition}");
-            columns[window] = $"{alias}.{valueColumn}";
         }
 
         return (joins.ToString(), columns);
     }
+
+    // Returns the partition keys when every window shares them and every projection is built only from those keys,
+    // window aggregates over them, and ordinary functions or arithmetic. Otherwise the query keeps window semantics.
+    private IReadOnlyList<string>? TryGetCollapsedGroupKeys(
+        TableExpression query,
+        IReadOnlyList<ProjectionItem> projectionItems,
+        IReadOnlyList<SqlExpression> havingExpressions)
+    {
+        if (!query.IsDistinct || havingExpressions.Count != 0)
+            return null;
+
+        var projections = projectionItems.Select(item => item.Item).ToArray();
+        var windows = projections.Concat(query.Orders.Select(order => order.Expression))
+            .SelectMany(FindWindowFunctions)
+            .ToArray();
+        if (windows.Length == 0)
+            return null;
+
+        var partitions = GetWindowPartitions(windows[0]);
+        if (partitions is null)
+            return null;
+        var keys = partitions.Select(RenderExpression).ToArray();
+        if (windows.Any(window =>
+            GetWindowPartitions(window) is not { } windowPartitions ||
+            !windowPartitions.Select(RenderExpression).SequenceEqual(keys, StringComparer.Ordinal)))
+            return null;
+
+        if (!projections.All(expression => IsCollapsible(expression, keys)))
+            return null;
+        if (!query.Orders.All(order => order.Expression is ProjectionAliasExpression ||
+            IsCollapsible(order.Expression, keys)))
+            return null;
+
+        return keys;
+    }
+
+    private IEnumerable<SqlExpression>? GetWindowPartitions(FunctionSqlExpression window)
+    {
+        if (window.Arguments.Count == 0 || window.Arguments[0] is not FunctionSqlExpressionArgument)
+            return null;
+        return window.Arguments.Skip(1)
+            .OfType<FunctionSqlExpressionArgument>()
+            .Select(argument => argument.Expression)
+            .ToArray();
+    }
+
+    private bool IsCollapsible(SqlExpression expression, IReadOnlyList<string> keys)
+        => expression switch
+        {
+            FieldExpression field => keys.Contains(RenderExpression(field), StringComparer.Ordinal),
+            ValueExpression or RawSqlExpression => true,
+            BinarySqlExpression binary => IsCollapsible(binary.Left, keys) && IsCollapsible(binary.Right, keys),
+            ProjectionExpression projection => IsCollapsible(projection.Expression, keys),
+            FunctionSqlExpression { Definition.WindowOf: not null } window =>
+                GetWindowPartitions(window) is { } partitions &&
+                partitions.Select(RenderExpression).SequenceEqual(keys, StringComparer.Ordinal),
+            FunctionSqlExpression function when !BuiltinSqlFunctions.IsAggregate(function.Definition.Name) =>
+                function.Arguments.All(argument => argument switch
+                {
+                    FunctionSqlExpressionArgument child => IsCollapsible(child.Expression, keys),
+                    FunctionSqlTokenArgument or null => true,
+                    _ => false
+                }),
+            _ => false
+        };
+
+    private string RenderCollapsedWindow(FunctionSqlExpression window)
+    {
+        var value = RenderExpression(((FunctionSqlExpressionArgument)window.Arguments[0]!).Expression);
+        return $"{window.Definition.WindowOf!.ToUpperInvariant()}({(window.IsDistinct ? "DISTINCT " : string.Empty)}{value})";
+    }
+
+    private static IEnumerable<FunctionSqlExpression> FindWindowFunctions(SqlExpression expression)
+        => expression switch
+        {
+            FunctionSqlExpression { Definition.WindowOf: not null } window => [window],
+            FunctionSqlExpression function => function.Arguments
+                .OfType<FunctionSqlExpressionArgument>()
+                .SelectMany(argument => FindWindowFunctions(argument.Expression)),
+            BinarySqlExpression binary => FindWindowFunctions(binary.Left)
+                .Concat(FindWindowFunctions(binary.Right)),
+            ProjectionExpression projection => FindWindowFunctions(projection.Expression),
+            _ => []
+        };
 
     private static IEnumerable<FunctionSqlExpression> FindDistinctWindows(SqlExpression expression)
         => expression switch
@@ -703,6 +810,8 @@ internal sealed class SqlStatementGenerator(ISqlDialect dialect)
                 ? RenderAggregateSelect(aggregate)
                 : $"({RenderAggregate(aggregate)})",
 
+            FunctionSqlExpression function when _collapseWindows && function.Definition.WindowOf is not null =>
+                RenderCollapsedWindow(function),
             FunctionSqlExpression function when _distinctWindowColumns is { } windowColumns &&
                 windowColumns.TryGetValue(function, out var windowColumn) =>
                 windowColumn,

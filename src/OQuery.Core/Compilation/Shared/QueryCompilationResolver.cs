@@ -133,6 +133,16 @@ class QueryCompilationResolver(
             return new AggregateExpression(lastTable, function, !aggregateJoinedData.Any());
         }
 
+        // A fluent "Items.CountOver(...)" is a window over the Items collection, the same as the OQuery text form.
+        if (relationPath is not null &&
+            TryParseFunction(fieldName, out var windowFunction) &&
+            functionProvider.TryGetFunction(windowFunction.FunctionName, out var windowDefinition) &&
+            windowDefinition.WindowOf is not null)
+            return ParseFunctionExpression(
+                tableContext,
+                windowFunction with { FunctionName = $"{relationPath}.{windowFunction.FunctionName}" },
+                0);
+
         var separator = fieldPath.IndexOf('.');
         if (separator > 0)
         {

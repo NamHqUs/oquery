@@ -186,6 +186,126 @@ public sealed class MultipleWhereExecutionTests : QueryTestBase
             Is.True);
     }
 
+    [Test]
+    public void FluentCollectionWindowReceiverWithDistinctMatchesExplicitWindow()
+    {
+        var rows = _db.Query("Products")
+            .Select(new Dictionary<string, object?>
+            {
+                ["Id"] = "Id",
+                ["Receiver"] = "OrderItems.CountOver(distinct DiscountAmount, p.Name)",
+                ["ComputedReceiver"] = "OrderItems.CountOver(distinct DiscountAmount + <0>, p.Name)",
+                ["Explicit"] = "CountOver(distinct OrderItems.DiscountAmount, Name)",
+            })
+            .ToList();
+
+        Assert.That(rows, Is.Not.Empty);
+        Assert.That(
+            rows.All(row => Equals(row["Receiver"], row["Explicit"]) &&
+                Equals(row["ComputedReceiver"], row["Explicit"])),
+            Is.True);
+    }
+
+    [Test]
+    public void FluentCollectionWindowReceiverSupportsEveryWindowAggregate()
+    {
+        var rows = _db.Query("Products")
+            .Select(new Dictionary<string, object?>
+            {
+                ["Id"] = "Id",
+                ["CountReceiver"] = "OrderItems.CountOver(distinct DiscountAmount, p.Name)",
+                ["CountExplicit"] = "CountOver(distinct OrderItems.DiscountAmount, Name)",
+                ["SumReceiver"] = "OrderItems.SumOver(distinct DiscountAmount, p.Name)",
+                ["SumExplicit"] = "SumOver(distinct OrderItems.DiscountAmount, Name)",
+                ["MaxReceiver"] = "OrderItems.MaxOver(DiscountAmount, p.Name)",
+                ["MaxExplicit"] = "MaxOver(OrderItems.DiscountAmount, Name)",
+                ["MinReceiver"] = "OrderItems.MinOver(DiscountAmount, p.Name)",
+                ["MinExplicit"] = "MinOver(OrderItems.DiscountAmount, Name)",
+            })
+            .ToList();
+
+        Assert.That(rows, Is.Not.Empty);
+        Assert.That(
+            rows.All(row => Equals(row["CountReceiver"], row["CountExplicit"]) &&
+                Equals(row["SumReceiver"], row["SumExplicit"]) &&
+                Equals(row["MaxReceiver"], row["MaxExplicit"]) &&
+                Equals(row["MinReceiver"], row["MinExplicit"])),
+            Is.True);
+    }
+
+    [Test]
+    public void DistinctWindowsWithSamePartitionShareOneDerivedTable()
+    {
+        var query = _db.Query("Products").Select(new Dictionary<string, object?>
+        {
+            ["Id"] = "Id",
+            ["DistinctCount"] = "CountOver(distinct OrderItems.DiscountAmount, Id)",
+            ["DistinctSum"] = "SumOver(distinct OrderItems.DiscountAmount, Id)",
+            ["ByName"] = "CountOver(distinct OrderItems.DiscountAmount, Name)",
+        });
+
+        // Id and Name are two partitions, so the two Id windows share one derived table and Name gets another.
+        Assert.That(query.ToSql().CommandText.Split("LEFT JOIN (").Length - 1, Is.EqualTo(2));
+
+        var expectedCount = _db.QueryOqr("""
+            OrderItems:
+              ProductId,
+              Count(distinct DiscountAmount) DistinctCount,
+              Sum(distinct DiscountAmount) DistinctSum
+            """).ToList()
+            .ToDictionary(row => Convert.ToInt32(row["ProductId"]));
+        var rows = query.ToList();
+
+        Assert.That(rows, Is.Not.Empty);
+        Assert.That(
+            rows.All(row =>
+            {
+                var id = Convert.ToInt32(row["Id"]);
+                return expectedCount.TryGetValue(id, out var expected)
+                    ? Convert.ToInt32(row["DistinctCount"]) == Convert.ToInt32(expected["DistinctCount"]) &&
+                      Convert.ToInt32(row["DistinctSum"]) == Convert.ToInt32(expected["DistinctSum"])
+                    : Convert.ToInt32(row["DistinctCount"]) == 0;
+            }),
+            Is.True);
+    }
+
+    [Test]
+    public void DistinctWindowsOnPartitionKeysCollapseToOneGroupedQuery()
+    {
+        var query = _db.QueryOqr("""
+            Products: Distinct
+              Id,
+              CountOver(distinct OrderItems.DiscountAmount, Id) DistinctCount,
+              SumOver(OrderItems.DiscountAmount, Id) Total
+            """);
+
+        var sql = query.ToSql().CommandText;
+        Assert.That(sql, Does.Contain("GROUP BY"));
+        Assert.That(sql, Does.Not.Contain("OVER"));
+        Assert.That(sql.Split("LEFT JOIN (").Length - 1, Is.EqualTo(0));
+
+        var expected = _db.QueryOqr("""
+            OrderItems:
+              ProductId,
+              Count(distinct DiscountAmount) DistinctCount,
+              Sum(DiscountAmount) Total
+            """).ToList()
+            .ToDictionary(row => Convert.ToInt32(row["ProductId"]));
+        var rows = query.ToList();
+
+        Assert.That(rows, Is.Not.Empty);
+        Assert.That(
+            rows.All(row =>
+            {
+                var id = Convert.ToInt32(row["Id"]);
+                if (!expected.TryGetValue(id, out var item))
+                    return Convert.ToInt32(row["DistinctCount"]) == 0 && row["Total"] is null;
+                return Convert.ToInt32(row["DistinctCount"]) == Convert.ToInt32(item["DistinctCount"]) &&
+                    Convert.ToInt32(row["Total"]) == Convert.ToInt32(item["Total"]);
+            }),
+            Is.True);
+    }
+
     private int[] ProductIds(string oquery)
         => _db.QueryOqr(oquery).ToList()
             .Select(row => Convert.ToInt32(row["Id"]))
