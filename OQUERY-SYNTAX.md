@@ -255,6 +255,37 @@ Update
 
 Only one `Update` clause is allowed. Its `Where` is required. See the Update section of [MANUAL.md](MANUAL.md).
 
+### Delete clause
+
+`Delete` removes the rows that the query's `Where` selects. Its options follow the keyword on the same line.
+
+```text
+Sellers:
+  Where Id = 1
+  Delete
+
+Sellers: Id, FirstName, Orders.Count() TotalOrder
+  Where TotalOrder > 0
+  Skip 10
+  Take 20
+  Delete Confirm Cascade
+
+Departments: Where Id = 1 Delete Cascade
+```
+
+- A header may put its first clause on the same line (`Departments: Where Id = 1 Delete Cascade`). Each following clause keyword on that line starts a new clause. Keywords inside quotes or parentheses do not split.
+- `Confirm`: when present, the rows are deleted. When absent, nothing is removed and the engine returns a `DeletePlan` describing the rows that would be removed, including cascaded rows. Call again with `confirm: true` to delete.
+- `Cascade`: also deletes the rows of every collection relation under the selected rows (for example, `Orders` under `Sellers`). Without it, a delete that would touch collection rows throws `InvalidOperationException` and removes nothing.
+- `Delete` runs in one transaction. Rows are read first, then removed by key, so a cascade cannot change which rows a later step selects. If any statement fails, nothing is deleted.
+
+Rules:
+
+- A query with a projection must include the primary key (for example `Id`), because the keys to delete are read from it. `Where` can use projected aliases such as `TotalOrder`.
+- Cascade follows collection relations whose columns are the parent's primary key. A collection that points back to its own entity (for example, `Staff.Reports`) is followed with a recursive CTE, so the whole subtree is removed. This needs a dialect whose recursive CTEs accept `UNION` (SQLite, PostgreSQL, MariaDB); SQL Server rejects it, so such a cascade throws `NotSupportedException` there. Cycles that pass through two different entities are not supported.
+- `Skip` and `Take` select the rows before the delete, as in a `Select` query.
+
+Engine API: `OQueryEngine.Delete(text, confirm)` and `Delete(DeleteStatement, confirm)`, and the fluent `query.Delete(cascade, confirm)`. Each returns a `DeletePlan`.
+
 ## 4. Fields and relationships
 
 Use metadata field names:

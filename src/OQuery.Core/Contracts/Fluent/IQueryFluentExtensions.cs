@@ -120,6 +120,6 @@ public static partial class FluentQueryExtensions
     public static IOQuery Skip(this IOQuery source, int count)
         => source.CreateQuery(MethodBase.GetCurrentMethod()!, Expression.Constant(count));
     public static IOQuery TakeQuery(this IOQuery source, int count)
-        => source.CreateQuery(GetQueryMethod(nameof(Take), 2)!, Expression.Constant(count));
+        => source.CreateQuery(GetQueryMethod(nameof(TakeQuery), 2)!, Expression.Constant(count));
 
 }

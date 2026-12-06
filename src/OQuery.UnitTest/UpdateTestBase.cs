@@ -20,7 +20,10 @@ public abstract class UpdateTestBase(DbTarget target) : TestBase(target)
             [[1, "Ann", 1, 1], [2, "Ben", 1, 1], [3, "Cy", 2, 2]]),
         new("Members",
             [("Id", "INT NOT NULL PRIMARY KEY"), ("SellerId", "INT NOT NULL"), ("Salary", "INT NOT NULL")],
-            [[10, 1, 100], [11, 1, 200], [12, 2, 300], [13, 3, 400]])
+            [[10, 1, 100], [11, 1, 200], [12, 2, 300], [13, 3, 400]]),
+        new("Staff",
+            [("Id", "INT NOT NULL PRIMARY KEY"), ("ManagerId", "INT NULL")],
+            [[1, null], [2, 1], [3, 2], [4, 1]])
     ];
 
     private static readonly Entity[] UpdateEntities =
@@ -43,7 +46,14 @@ public abstract class UpdateTestBase(DbTarget target) : TestBase(target)
             DbTable: "Managers"),
         new Entity("Members",
             [new Field("Id", "Id"), new Field("SellerId", "SellerId"), new Field("Salary", "Salary")],
-            DbTable: "Members")
+            DbTable: "Members"),
+        new Entity("Staff",
+            [new Field("Id", "Id"), new Field("ManagerId", "ManagerId")],
+            DbTable: "Staff",
+            Relations:
+            [
+                new Relation("Reports", "Staff", RelationType.Collection, [new RelationItem("Id", "ManagerId")])
+            ])
     ];
 
     protected override IEnumerable<Entity> LoadEntities() => UpdateEntities;

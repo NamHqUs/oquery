@@ -4,33 +4,44 @@ namespace OQuery.QueryDefinitions.Parsers;
 
 public static class QueryDefinitionOQueryParser
 {
-    /// <summary>A parsed OQuery text: a query, or an Update statement when the selected block has an Update clause.</summary>
-    public sealed record OQueryText(QueryStatement? Query, UpdateStatement? Update);
+    /// <summary>A parsed OQuery text: a query, an Update statement, or a Delete statement, depending on the selected block's clause.</summary>
+    public sealed record OQueryText(QueryStatement? Query, UpdateStatement? Update, DeleteStatement? Delete = null);
+
+    // The clauses of one block that change rows. A block has at most one of them.
+    private sealed record WriteClauses(Dictionary<string, object?>? Update, DeleteClause? Delete);
+
+    private sealed record DeleteClause(bool Confirm, bool Cascade);
 
     public static QueryStatement Parse(string text)
-        => WithoutUpdate(ParseWhole(text));
+        => WithoutWrite(ParseWhole(text));
 
     public static QueryStatement Parse(string text, string contextName)
-        => WithoutUpdate(ParseContext(text, contextName));
+        => WithoutWrite(ParseContext(text, contextName));
 
     public static OQueryText ParseText(string text, string? contextName = null)
     {
-        var (statement, update) = contextName is null
+        var (statement, writes) = contextName is null
             ? ParseWhole(text)
             : ParseContext(text, contextName);
-        return update is null
+        if (writes.Delete is not null)
+            return new OQueryText(null, null, ToDeleteStatement(statement, writes.Delete));
+        return writes.Update is null
             ? new OQueryText(statement, null)
-            : new OQueryText(null, ToUpdateStatement(statement, update));
+            : new OQueryText(null, ToUpdateStatement(statement, writes.Update));
     }
 
     public static UpdateStatement ParseUpdate(string text, string? contextName = null)
         => ParseText(text, contextName).Update
             ?? throw new FormatException("The OQuery text has no Update clause.");
 
-    private static QueryStatement WithoutUpdate((QueryStatement Statement, Dictionary<string, object?>? Update) parsed)
+    public static DeleteStatement ParseDelete(string text, string? contextName = null)
+        => ParseText(text, contextName).Delete
+            ?? throw new FormatException("The OQuery text has no Delete clause.");
+
+    private static QueryStatement WithoutWrite((QueryStatement Statement, WriteClauses Writes) parsed)
     {
-        if (parsed.Update is not null)
-            throw new FormatException("The OQuery text has an Update clause. Use ParseText or ParseUpdate.");
+        if (parsed.Writes.Update is not null || parsed.Writes.Delete is not null)
+            throw new FormatException("The OQuery text has an Update or Delete clause. Use ParseText, ParseUpdate or ParseDelete.");
         return parsed.Statement;
     }
 
@@ -43,7 +54,21 @@ public static class QueryDefinitionOQueryParser
             Update = update
         };
 
-    private static (QueryStatement Statement, Dictionary<string, object?>? Update) ParseWhole(string text)
+    private static DeleteStatement ToDeleteStatement(QueryStatement selection, DeleteClause delete)
+        => new(selection.Entity)
+        {
+            Projections = selection.Projections,
+            Filter = selection.Filter,
+            Sorts = selection.Sorts,
+            Joins = selection.Joins,
+            Skip = selection.Skip,
+            Take = selection.Take,
+            Contexts = selection.Contexts,
+            Cascade = delete.Cascade,
+            Confirm = delete.Confirm
+        };
+
+    private static (QueryStatement Statement, WriteClauses Writes) ParseWhole(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
 
@@ -52,11 +77,11 @@ public static class QueryDefinitionOQueryParser
             throw new FormatException("An OQuery definition requires at least one query.");
 
         var queries = new Dictionary<string, QueryStatement>(StringComparer.OrdinalIgnoreCase);
-        var updates = new Dictionary<string, Dictionary<string, object?>?>(StringComparer.OrdinalIgnoreCase);
+        var writes = new Dictionary<string, WriteClauses>(StringComparer.OrdinalIgnoreCase);
         foreach (var block in blocks)
         {
-            queries.Add(block.Name, ParseBlock(block, out var update));
-            updates.Add(block.Name, update);
+            queries.Add(block.Name, ParseBlock(block, out var update, out var delete));
+            writes.Add(block.Name, new WriteClauses(update, delete));
         }
         var referencedContexts = queries
             .SelectMany(pair => (pair.Value.Joins ?? [])
@@ -81,10 +106,10 @@ public static class QueryDefinitionOQueryParser
         }
 
         AddImplicitRecursiveContext(root, rootBlock.Name);
-        return (root, updates[rootBlock.Name]);
+        return (root, writes[rootBlock.Name]);
     }
 
-    private static (QueryStatement Statement, Dictionary<string, object?>? Update) ParseContext(string text, string contextName)
+    private static (QueryStatement Statement, WriteClauses Writes) ParseContext(string text, string contextName)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentException.ThrowIfNullOrWhiteSpace(contextName);
@@ -100,7 +125,7 @@ public static class QueryDefinitionOQueryParser
             StringComparer.OrdinalIgnoreCase);
         var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         AddDependencies(selectedBlock);
-        var selected = ParseBlock(selectedBlock, out var selectedUpdate);
+        var selected = ParseBlock(selectedBlock, out var selectedUpdate, out var selectedDelete);
         var result = new QueryStatement(selected.Entity)
         {
             Projections = selected.Projections,
@@ -113,7 +138,7 @@ public static class QueryDefinitionOQueryParser
             Contexts = dependencies
         };
         AddImplicitRecursiveContext(result, selectedBlock.Name);
-        return (result, selectedUpdate);
+        return (result, new WriteClauses(selectedUpdate, selectedDelete));
 
         void AddDependencies(QueryBlock block)
         {
@@ -143,7 +168,7 @@ public static class QueryDefinitionOQueryParser
                 return;
             if (!visiting.Add(block.Name))
                 throw new FormatException("need entiry point");
-            var definition = ParseBlock(block, out _);
+            var definition = ParseBlock(block, out _, out _);
             AddDependencies(block);
             dependencies.Add(block.Name, definition);
             visiting.Remove(block.Name);
@@ -175,9 +200,10 @@ public static class QueryDefinitionOQueryParser
         return string.Join(Environment.NewLine, lines);
     }
 
-    private static QueryStatement ParseBlock(QueryBlock block, out Dictionary<string, object?>? updates)
+    private static QueryStatement ParseBlock(QueryBlock block, out Dictionary<string, object?>? updates, out DeleteClause? delete)
     {
         updates = null;
+        delete = null;
         if (!block.HasSelect && block.Clauses.Any(clause => clause.Name == "join"))
             throw new FormatException(
                 $"[{block.Name}] has Join clauses, so its projection must start with an explicit Select clause.");
@@ -218,10 +244,18 @@ public static class QueryDefinitionOQueryParser
                         throw new FormatException($"[{block.Name}] has more than one Update clause.");
                     updates = ParseUpdateAssignments(value);
                     break;
+                case "delete":
+                    if (delete is not null)
+                        throw new FormatException($"[{block.Name}] has more than one Delete clause.");
+                    delete = ParseDeleteOptions(value, block.Name);
+                    break;
                 default:
                     throw new FormatException($"Unknown OQuery clause [{clause.Name}].");
             }
         }
+
+        if (updates is not null && delete is not null)
+            throw new FormatException($"[{block.Name}] has both an Update and a Delete clause. Use one per query.");
 
         var projection = block.Projection.Trim();
         var isDistinct = System.Text.RegularExpressions.Regex.IsMatch(
@@ -242,6 +276,21 @@ public static class QueryDefinitionOQueryParser
             IsDistinct = isDistinct
         };
         return definition;
+    }
+
+    // The Delete clause takes optional words: Confirm (delete without a preview) and Cascade (also delete collection rows).
+    private static DeleteClause ParseDeleteOptions(string value, string blockName)
+    {
+        var options = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var word in value.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var option = word.ToLowerInvariant();
+            if (option is not ("confirm" or "cascade") || !options.Add(option))
+                throw new FormatException($"[{blockName}] has an invalid Delete option [{word}]. Use Confirm and/or Cascade, once each.");
+        }
+        return new DeleteClause(
+            options.Contains("confirm"),
+            options.Contains("cascade"));
     }
 
     // One assignment per line: Field = <text>, Field = 123, Field = true, Field = null.
@@ -365,7 +414,7 @@ public static class QueryDefinitionOQueryParser
     {
         var blocks = new List<QueryBlock>();
         QueryBlock? current = null;
-        foreach (var rawLine in text.Split(["\r\n", "\n"], StringSplitOptions.None))
+        foreach (var rawLine in text.Split(["\r\n", "\n"], StringSplitOptions.None).SelectMany(ExpandInlineClauses))
         {
             var line = StripComment(rawLine).Trim();
             if (line.Length == 0 || line.StartsWith('#'))
@@ -451,13 +500,68 @@ public static class QueryDefinitionOQueryParser
                 current.InProjection = true;
                 continue;
             }
-            if (clauseSeparator <= 0 && !string.Equals(keyword, "update", StringComparison.OrdinalIgnoreCase))
+            if (clauseSeparator <= 0 && !IsBareWriteClause(keyword))
                 throw new FormatException($"Invalid OQuery clause [{line}].");
             AddClause(current, new(keyword.ToLowerInvariant(), value));
         }
 
         return blocks;
     }
+
+    // A header may start its first clause on the same line, e.g. "Departments: Where Id = 1 Delete Cascade".
+    // Such a line is expanded into the bare header followed by one indented clause line per clause.
+    private static IEnumerable<string> ExpandInlineClauses(string rawLine)
+    {
+        var line = StripComment(rawLine).Trim();
+        if (rawLine.Length == 0 || char.IsWhiteSpace(rawLine[0]) || IsClauseLine(line) || !line.Contains(':'))
+            return [rawLine];
+
+        var separator = line.IndexOf(':');
+        var remainder = line[(separator + 1)..].Trim();
+        if (!InlineClauseStart.IsMatch(remainder))
+            return [rawLine];
+
+        var expanded = new List<string> { line[..(separator + 1)] };
+        expanded.AddRange(SplitInlineClauses(remainder).Select(clause => $"  {clause}"));
+        return expanded;
+    }
+
+    // Splits at clause keywords that start a word outside quotes and parentheses.
+    private static List<string> SplitInlineClauses(string text)
+    {
+        var clauses = new List<string>();
+        var start = 0;
+        var depth = 0;
+        var quote = '\0';
+        for (var index = 1; index < text.Length; index++)
+        {
+            var character = text[index];
+            if (quote != '\0')
+            {
+                if (character == quote)
+                    quote = '\0';
+                continue;
+            }
+            if (character is '\'' or '"')
+                quote = character;
+            else if (character == '(')
+                depth++;
+            else if (character == ')')
+                depth--;
+            else if (depth == 0 && !char.IsWhiteSpace(character) && char.IsWhiteSpace(text[index - 1]) &&
+                     InlineClauseStart.Match(text, index).Success)
+            {
+                clauses.Add(text[start..index].Trim());
+                start = index;
+            }
+        }
+        clauses.Add(text[start..].Trim());
+        return clauses;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex InlineClauseStart = new(
+        @"\G(?:where|skip|take|orderby|order|(?:left|inner|right|full)\s+join|join|delete|update)(?=\s|$)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     // A join is one line by default. A join that continues onto another line (an On line or an
     // open condition) must end with a top-level comma before the projection.
@@ -753,10 +857,14 @@ public static class QueryDefinitionOQueryParser
     private static string GetSourceEntity(QueryStatementBase definition, string name)
         => definition.Entity;
 
+    private static bool IsBareWriteClause(string keyword)
+        => string.Equals(keyword, "update", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(keyword, "delete", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsClauseLine(string line)
         => System.Text.RegularExpressions.Regex.IsMatch(
             line,
-            "^(where|select|order|orderby|skip|take|join|update)(?:\\s|$)|" +
+            "^(where|select|order|orderby|skip|take|join|update|delete)(?:\\s|$)|" +
             "^(left|inner|right|full)\\s+join\\b",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 

@@ -55,6 +55,9 @@ public interface ISqlDialect
     string RenderCurrentDateTime() => "CURRENT_TIMESTAMP";
     bool SupportsRecursiveCte => false;
     bool SupportsUpdate => false;
+    bool SupportsDelete => false;
+    /// <summary>False when recursive CTEs cannot use UNION (SQL Server), so a data cycle cannot end.</summary>
+    bool SupportsRecursiveUnion => false;
     /// <summary>False when the dialect rejects WITH in front of UPDATE; key CTEs are then inlined.</summary>
     bool SupportsCteBeforeWrite => true;
     string RenderDerivedTable(string subquery, string alias)

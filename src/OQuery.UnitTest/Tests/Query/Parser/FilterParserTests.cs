@@ -62,6 +62,32 @@ internal sealed class FilterParserTests : QueryTestBase
     }
 
     [Test]
+    public void Delete_FromOQueryText_AcceptsClausesOnHeaderLine()
+    {
+        var statement = QueryDefinitionOQueryParser.ParseDelete("Departments: Where Id = <1> Delete Cascade");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(statement.Entity, Is.EqualTo("Departments"));
+            Assert.That(statement.Cascade, Is.True);
+            Assert.That(statement.Confirm, Is.False);
+            Assert.That(statement.Filter!.ToText(), Is.EqualTo("Id = <1>"));
+        });
+    }
+
+    [Test]
+    public void Delete_FromOQueryText_KeepsKeywordsInsideQuotesOnHeaderLine()
+    {
+        var statement = QueryDefinitionOQueryParser.ParseDelete("Users: Where Name = 'Draft delete' Delete Confirm");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(statement.Filter!.ToText(), Does.Contain("Draft delete"));
+            Assert.That(statement.Confirm, Is.True);
+        });
+    }
+
+    [Test]
     public void Filter_ParsesDottedCollectionAnyAndNotAny()
     {
         var any = QueryDefinitionJsonParser.ParseFilter("Members.Any(Salary > <80000>)");

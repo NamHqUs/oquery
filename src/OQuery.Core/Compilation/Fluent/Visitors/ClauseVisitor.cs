@@ -297,6 +297,7 @@ class ClauseVisitor(QueryCompilationResolver queryContext)
                 return new AnyExpression(tableContext, true);
 
             case nameof(FluentQueryExtensions.Take):
+            case nameof(FluentQueryExtensions.TakeQuery):
                 return new TakeExpression(tableContext, (int)((ConstantExpression)methodCall.Arguments[1].StripQuotes()).Value!);
 
             case nameof(FluentQueryExtensions.Skip):

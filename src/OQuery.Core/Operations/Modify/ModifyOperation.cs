@@ -1,6 +1,5 @@
 using OQuery.Compilation;
 using OQuery.Compilation.Expressions;
-using OQuery.Compilation.Models;
 using OQuery.Compilation.Visitors;
 using OQuery.Operations.Common;
 using System.Linq.Expressions;

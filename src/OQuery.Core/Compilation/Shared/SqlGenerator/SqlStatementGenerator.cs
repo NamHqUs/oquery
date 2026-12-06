@@ -58,7 +58,7 @@ internal sealed class SqlStatementGenerator(ISqlDialect dialect)
     private const string KeyAlias = "__keys";
 
     // Dialects that reject WITH in front of a write get the CTEs inlined into the key subquery.
-    private (string Prefix, string Subquery) RenderKeySource(TableExpression keyQuery)
+    internal (string Prefix, string Subquery) RenderKeySource(TableExpression keyQuery)
     {
         var inline = !dialect.SupportsCteBeforeWrite;
         var sql = RenderQuery(keyQuery, includeCtes: inline);

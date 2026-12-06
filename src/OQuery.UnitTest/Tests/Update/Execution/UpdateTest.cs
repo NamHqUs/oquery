@@ -2,6 +2,7 @@ using OQuery.Operations.Modify;
 
 namespace OQuery.UnitTest.Tests.Update.Execution;
 
+[NonParallelizable]
 public sealed class UpdateTest : UpdateTestBase
 {
     public UpdateTest(DbTarget target) : base(target) { }

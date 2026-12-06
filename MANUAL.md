@@ -708,6 +708,43 @@ Rules:
 - **Values are parameters.** Text values in OQuery must be wrapped in angle brackets, e.g. `<abc>`. Numbers, `true`, `false`, and `null` are unquoted.
 - `ToUpdateSql(values)` returns the statements without running them.
 
+## Delete rows
+
+Delete removes the rows that the query's `Where` selects. Its options follow `Delete` on the same line.
+
+```text
+Sellers:
+  Where Id = 1
+  Delete
+```
+
+Options follow `Delete` on the same line:
+
+- `Confirm` executes the delete without a preview. Use it for CI/CD and other non-interactive runs.
+- Without `Confirm`, a delete returns a `DeletePlan` and removes nothing. The plan's `DeletedCount` is the number of rows that would be removed, its `Sql` selects them, and its `Relations` hold the plan of each collection relation it cascades through. Call again with `confirm: true` to delete.
+- `Cascade` also deletes the rows of every collection relation under the selected rows. For example, `Sellers` with `Cascade` also deletes the `Orders` of those sellers. Without `Cascade`, such a delete throws `InvalidOperationException` and removes nothing.
+
+```text
+Sellers: Id, FirstName, Orders.Count() TotalOrder
+  Where TotalOrder > 0
+  Skip 10
+  Take 20
+  Delete Confirm Cascade
+```
+
+```csharp
+var plan = db.Delete(text, confirm: true);                     // text with Delete clause; plan.DeletedCount = rows removed
+var plan2 = db.Query("Sellers").Where(s => s["Id"] == 1).Delete(cascade: true, confirm: true);
+```
+
+The delete runs in one transaction. It reads the rows first, then removes them by key, so a cascade cannot change which rows a later step selects. A failure removes nothing.
+
+Rules:
+
+- A query with a projection must include the primary key (for example `Id`), because the keys are read from it. `Where` can use projected aliases such as `TotalOrder`.
+- Cascade follows collection relations whose columns are the parent's primary key. A collection that points back to its own entity (for example, `Staff.Reports`) is followed with a recursive CTE, so the whole subtree is removed. This needs a dialect whose recursive CTEs accept `UNION` (SQLite, PostgreSQL, MariaDB); SQL Server rejects it, so such a cascade throws `NotSupportedException` there. Cycles that pass through two different entities are not supported.
+- Delete is supported on the dialects that support UPDATE (SQL Server, SQLite, and others). The engine's tests run on SQLite and SQL Server.
+
 ## SQL diagnostics
 
 Inspect generated SQL without executing it:
