@@ -4,13 +4,16 @@ namespace OQuery.QueryDefinitions.Parsers;
 
 public static class QueryDefinitionOQueryParser
 {
-    /// <summary>A parsed OQuery text: a query, an Update statement, or a Delete statement, depending on the selected block's clause.</summary>
-    public sealed record OQueryText(QueryStatement? Query, UpdateStatement? Update, DeleteStatement? Delete = null);
+    /// <summary>A parsed OQuery text: a query, an Update, a Delete, or an Insert statement, depending on the selected block's clause.</summary>
+    public sealed record OQueryText(QueryStatement? Query, UpdateStatement? Update, DeleteStatement? Delete = null, InsertStatement? Insert = null);
 
     // The clauses of one block that change rows. A block has at most one of them.
-    private sealed record WriteClauses(Dictionary<string, object?>? Update, DeleteClause? Delete);
+    private sealed record WriteClauses(Dictionary<string, object?>? Update, DeleteClause? Delete, InsertClause? Insert);
 
     private sealed record DeleteClause(bool Confirm, bool Cascade);
+
+    // The header of an Insert block lists the fields; each Insert line is one row of values in that order.
+    private sealed record InsertClause(List<string> Fields, List<object[]> Rows);
 
     public static QueryStatement Parse(string text)
         => WithoutWrite(ParseWhole(text));
@@ -25,6 +28,8 @@ public static class QueryDefinitionOQueryParser
             : ParseContext(text, contextName);
         if (writes.Delete is not null)
             return new OQueryText(null, null, ToDeleteStatement(statement, writes.Delete));
+        if (writes.Insert is not null)
+            return new OQueryText(null, null, null, ToInsertStatement(statement, writes.Insert));
         return writes.Update is null
             ? new OQueryText(statement, null)
             : new OQueryText(null, ToUpdateStatement(statement, writes.Update));
@@ -38,12 +43,23 @@ public static class QueryDefinitionOQueryParser
         => ParseText(text, contextName).Delete
             ?? throw new FormatException("The OQuery text has no Delete clause.");
 
+    public static InsertStatement ParseInsert(string text, string? contextName = null)
+        => ParseText(text, contextName).Insert
+            ?? throw new FormatException("The OQuery text has no Insert clause.");
+
     private static QueryStatement WithoutWrite((QueryStatement Statement, WriteClauses Writes) parsed)
     {
-        if (parsed.Writes.Update is not null || parsed.Writes.Delete is not null)
-            throw new FormatException("The OQuery text has an Update or Delete clause. Use ParseText, ParseUpdate or ParseDelete.");
+        if (parsed.Writes.Update is not null || parsed.Writes.Delete is not null || parsed.Writes.Insert is not null)
+            throw new FormatException("The OQuery text has an Update, Delete or Insert clause. Use ParseText, ParseUpdate, ParseDelete or ParseInsert.");
         return parsed.Statement;
     }
+
+    private static InsertStatement ToInsertStatement(QueryStatement selection, InsertClause insert)
+        => new(selection.Entity)
+        {
+            Fields = insert.Fields,
+            Values = insert.Rows
+        };
 
     private static UpdateStatement ToUpdateStatement(QueryStatement selection, Dictionary<string, object?> update)
         => new(selection.Entity)
@@ -179,10 +195,11 @@ public static class QueryDefinitionOQueryParser
         return definition.ToText();
     }
 
-    private static QueryStatement ParseBlock(QueryBlock block, out Dictionary<string, object?>? updates, out DeleteClause? delete)
+    private static QueryStatement ParseBlock(QueryBlock block, out Dictionary<string, object?>? updates, out DeleteClause? delete, out InsertClause? insert)
     {
         updates = null;
         delete = null;
+        insert = null;
         if (!block.HasSelect && !string.IsNullOrEmpty(block.Projection) && block.Clauses.Any(clause => clause.Name == "join"))
             throw new FormatException(
                 $"[{block.Name}] has Join clauses and a header projection, so its projection must start with an explicit Select clause.");
@@ -226,6 +243,11 @@ public static class QueryDefinitionOQueryParser
                         throw new FormatException($"[{block.Name}] has more than one Delete clause.");
                     delete = ParseDeleteOptions(value, block.Name);
                     break;
+                case "insert":
+                    if (insert is not null)
+                        throw new FormatException($"[{block.Name}] has more than one Insert clause.");
+                    insert = ParseInsertClause(block, value);
+                    break;
                 default:
                     throw new FormatException($"Unknown OQuery clause [{clause.Name}].");
             }
@@ -233,6 +255,14 @@ public static class QueryDefinitionOQueryParser
 
         if (updates is not null && delete is not null)
             throw new FormatException($"[{block.Name}] has both an Update and a Delete clause. Use one per query.");
+
+        if (insert is not null)
+        {
+            if (updates is not null || delete is not null)
+                throw new FormatException($"[{block.Name}] has an Insert clause with an Update or Delete clause. Use one write clause per query.");
+            if (whereFilters.Count > 0 || relations.Count > 0 || sorts.Count > 0 || skip is not null || pageSize is not null)
+                throw new FormatException($"[{block.Name}] has an Insert clause, which cannot be combined with Where, Join, OrderBy, Skip or Take.");
+        }
 
         var projection = block.Projection.Trim();
         var isDistinct = System.Text.RegularExpressions.Regex.IsMatch(
@@ -244,7 +274,8 @@ public static class QueryDefinitionOQueryParser
 
         var definition = new QueryStatement(block.Entity)
         {
-            Projections = ParseProjection(projection),
+            // An Insert header is a field list, not a select projection, so it is read by ParseInsertClause.
+            Projections = insert is null ? ParseProjection(projection) : [],
             Filter = CombineWhereFilters(whereFilters),
             Sorts = sorts,
             Take = pageSize,
@@ -308,6 +339,81 @@ public static class QueryDefinitionOQueryParser
             return number;
 
         throw new FormatException($"Invalid Update value in [{line}]. Wrap text values in angle brackets, e.g. <abc>.");
+    }
+
+    private static InsertClause ParseInsertClause(QueryBlock block, string value)
+    {
+        if (block.HasSelect)
+            throw new FormatException($"[{block.Name}] has an Insert clause after Select. List the fields in the header instead.");
+
+        var fields = block.Projection
+            .Split([',', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+        if (fields.Count == 0)
+            throw new FormatException($"[{block.Name}] has an Insert clause but its header lists no fields.");
+        foreach (var field in fields)
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(field, @"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$"))
+                throw new FormatException($"Invalid Insert field [{field}] in [{block.Name}]. Use Field or Relation.Field.");
+        }
+
+        var rows = new List<object[]>();
+        foreach (var line in value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var tokens = SplitInsertValues(line);
+            if (tokens.Count != fields.Count)
+                throw new FormatException(
+                    $"Insert row [{line}] has {tokens.Count} values, but the header lists {fields.Count} fields.");
+            rows.Add(tokens.Select(token => ParseInsertValue(token, line)).ToArray());
+        }
+
+        if (rows.Count == 0)
+            throw new FormatException($"[{block.Name}] has an Insert clause without rows.");
+        return new InsertClause(fields, rows);
+    }
+
+    // Splits one row at commas that are outside single quotes. A doubled quote inside a text value stays in the quotes.
+    private static List<string> SplitInsertValues(string line)
+    {
+        var tokens = new List<string>();
+        var quoted = false;
+        var start = 0;
+        for (var index = 0; index < line.Length; index++)
+        {
+            if (line[index] == '\'')
+                quoted = !quoted;
+            else if (line[index] == ',' && !quoted)
+            {
+                tokens.Add(line[start..index].Trim());
+                start = index + 1;
+            }
+        }
+        tokens.Add(line[start..].Trim());
+        return tokens;
+    }
+
+    // Insert values: 'text' (a doubled quote writes one quote), numbers, true, false, and null.
+    private static object ParseInsertValue(string text, string line)
+    {
+        if (text.Length >= 2 && text[0] == '\'' && text[^1] == '\'')
+        {
+            var inner = text[1..^1];
+            if (inner.Replace("''", string.Empty).Contains('\''))
+                throw new FormatException($"Invalid Insert value [{text}] in [{line}]. Double a quote inside text.");
+            return inner.Replace("''", "'");
+        }
+        if (string.Equals(text, "null", StringComparison.OrdinalIgnoreCase))
+            return null!;
+        if (string.Equals(text, "true", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (string.Equals(text, "false", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (long.TryParse(text, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var integer))
+            return integer;
+        if (decimal.TryParse(text, System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var number))
+            return number;
+
+        throw new FormatException($"Invalid Insert value [{text}] in [{line}]. Wrap text values in single quotes, e.g. 'abc'.");
     }
 
     // Each Where clause is one AND-ed conjunct. A single Where keeps its own tree so existing text is unchanged.
@@ -460,10 +566,10 @@ public static class QueryDefinitionOQueryParser
     private static QueryStatement BuildStatement(List<QueryBlock> group, out WriteClauses writes)
     {
         var name = group[0].Name;
-        var first = ParseBlock(group[0], out var update, out var delete);
+        var first = ParseBlock(group[0], out var update, out var delete, out var insert);
         var last = group.Count - 1;
-        if (last > 0 && (update is not null || delete is not null))
-            throw new FormatException($"[{name}] has Update or Delete in a Select stage that is not the last. Write clauses apply to the final stage only.");
+        if (last > 0 && (update is not null || delete is not null || insert is not null))
+            throw new FormatException($"[{name}] has Update, Delete or Insert in a Select stage that is not the last. Write clauses apply to the final stage only.");
 
         var stages = new List<QueryStageStatement>();
         var previous = first;
@@ -473,9 +579,9 @@ public static class QueryDefinitionOQueryParser
             if (block.Clauses.Any(clause => clause.Name == "join"))
                 throw new FormatException($"[{name}] has Join clauses in a later Select stage. Joins are allowed only in the first stage.");
 
-            var stage = ParseBlock(block, out var stageUpdate, out var stageDelete);
-            if (index < last && (stageUpdate is not null || stageDelete is not null))
-                throw new FormatException($"[{name}] has Update or Delete in a Select stage that is not the last. Write clauses apply to the final stage only.");
+            var stage = ParseBlock(block, out var stageUpdate, out var stageDelete, out var stageInsert);
+            if (index < last && (stageUpdate is not null || stageDelete is not null || stageInsert is not null))
+                throw new FormatException($"[{name}] has Update, Delete or Insert in a Select stage that is not the last. Write clauses apply to the final stage only.");
 
             ValidateStageNames(name, previous, stage);
             stages.Add(new QueryStageStatement
@@ -490,9 +596,10 @@ public static class QueryDefinitionOQueryParser
             previous = stage;
             update = stageUpdate;
             delete = stageDelete;
+            insert = stageInsert;
         }
 
-        writes = new WriteClauses(update, delete);
+        writes = new WriteClauses(update, delete, insert);
         return stages.Count == 0 ? first : first with { Stages = stages };
     }
 
@@ -660,7 +767,7 @@ public static class QueryDefinitionOQueryParser
     }
 
     private static readonly System.Text.RegularExpressions.Regex InlineClauseStart = new(
-        @"\G(?:where|skip|take|orderby|order\s+by|(?:left|inner|right|full)\s+join|join|delete|update)(?=\s|$)",
+        @"\G(?:where|skip|take|orderby|order\s+by|(?:left|inner|right|full)\s+join|join|delete|update|insert)(?=\s|$)",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     // A join is one line by default. A join that continues onto another line (an On line or an
@@ -701,7 +808,7 @@ public static class QueryDefinitionOQueryParser
             block.Projection = line;
             return;
         }
-        if (last.Name == "update")
+        if (last.Name is "update" or "insert")
         {
             last.Value = $"{last.Value}\n{line}";
             return;
@@ -855,7 +962,8 @@ public static class QueryDefinitionOQueryParser
 
     private static bool IsBareWriteClause(string keyword)
         => string.Equals(keyword, "update", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(keyword, "delete", StringComparison.OrdinalIgnoreCase);
+            || string.Equals(keyword, "delete", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(keyword, "insert", StringComparison.OrdinalIgnoreCase);
 
     // "Order By" is the same clause as "OrderBy"; it is rewritten at the start of a line so the keyword lookup sees one word.
     private static string NormalizeOrderBy(string line)
@@ -878,7 +986,7 @@ public static class QueryDefinitionOQueryParser
     private static bool IsClauseLine(string line)
         => System.Text.RegularExpressions.Regex.IsMatch(
             line,
-            "^(where|select|orderby|skip|take|join|update|delete)(?:\\s|$)|" +
+            "^(where|select|orderby|skip|take|join|update|delete|insert)(?:\\s|$)|" +
             "^(left|inner|right|full)\\s+join\\b",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 

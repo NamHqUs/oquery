@@ -37,6 +37,9 @@ public abstract class SqlDialectBase : ISqlDialect
     public virtual bool SupportsRecursiveCte => false;
     public virtual bool SupportsUpdate => false;
     public virtual bool SupportsDelete => SupportsUpdate;
+    public virtual bool SupportsInsert => false;
+    public virtual string RenderInsert(InsertParts parts)
+        => $"INSERT INTO {parts.Target} ({parts.ColumnList})\nVALUES {parts.ValueList}";
     public virtual bool SupportsRecursiveUnion => SupportsRecursiveCte;
     public virtual bool SupportsCteBeforeWrite => true;
     public virtual string RenderDerivedTable(string subquery, string alias)

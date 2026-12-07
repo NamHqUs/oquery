@@ -15,4 +15,8 @@
 		<None Include="..\..\LICENSE" Pack="true" PackagePath="\" />
 	</ItemGroup>
 
+	<ItemGroup>
+	  <Folder Include="StatementDefintions\InsertStatements - Copy\" />
+	</ItemGroup>
+
 </Project>

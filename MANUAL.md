@@ -708,6 +708,25 @@ Rules:
 - **Values are parameters.** Text values in OQuery must be wrapped in angle brackets, e.g. `<abc>`. Numbers, `true`, `false`, and `null` are unquoted.
 - `ToUpdateSql(values)` returns the statements without running them.
 
+## Insert rows
+
+Insert adds rows to an entity. Its OQuery text lists the fields in the header, and each following line is one row. Text values use single quotes, unlike Update's angle brackets. `Manager.Name` stores the key of the single `Manager` row whose `Name` matches.
+
+```
+User: Manager.Name, SchoolId, Name, Age, Birthday
+  Insert
+    'Charlie', 2, 'Json, Smith', 34, '2001-01-01'
+    'Eve', 2, 'Tom, Smith', 34, '2001-01-01'
+```
+
+Rules:
+
+- **Lookups must match one row.** `Manager.Name` is resolved through the `Manager` lookup relation. If no related row matches, or more than one does, the insert throws `InvalidOperationException` and writes nothing.
+- **Lookups only.** Only one-hop lookup relations can be resolved. A collection relation or a deeper path throws `NotSupportedException`.
+- **One transaction.** Rows are written in batched multi-row `INSERT` statements inside one transaction. If any statement fails, nothing is inserted.
+- **Returns generated keys.** `InsertResult.Ids` holds the primary key of each inserted row, in row order. Only dialects that return generated keys support it (SQLite, PostgreSQL, CockroachDB, SQL Server); others throw `NotSupportedException`.
+- **No Where or Select stages.** `Where`, `Join`, `OrderBy`, `Skip`, and `Take` cannot be combined with Insert, and an Insert block cannot also contain Update or Delete.
+
 ## Delete rows
 
 Delete removes the rows that the query's `Where` selects. Its options follow `Delete` on the same line.

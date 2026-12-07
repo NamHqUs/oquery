@@ -8,6 +8,9 @@ public sealed class SqlServerDialect(string schema = "dbo") : SqlDialectBase
     public override string? DefaultSchema => schema;
     public override bool SupportsRecursiveCte => true;
     public override bool SupportsUpdate => true;
+    public override bool SupportsInsert => true;
+    public override string RenderInsert(InsertParts parts)
+        => $"INSERT INTO {parts.Target} ({parts.ColumnList})\nOUTPUT {string.Join(", ", parts.KeyColumns.Select(column => $"INSERTED.{column}"))}\nVALUES {parts.ValueList}";
     public override bool RequiresRecursiveCteKeyword => false;
     public override bool SupportsRecursiveUnion => false;
     public override string RenderRecursiveProjection(RecursiveProjectionContext context)

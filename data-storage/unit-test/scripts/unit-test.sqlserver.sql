@@ -1,7 +1,5 @@
 CREATE TABLE dbo.[User] (
-    [Id] INTEGER PRIMARY KEY,
-    [ManagerId] INTEGER,
-    [SchoolId] INTEGER,
+    [Id] INTEGER IDENTITY(1,1) PRIMARY KEY,
     [Name] NVARCHAR(255),
     [Age] INTEGER,
     [Birthday] DATETIME,
@@ -14,6 +12,7 @@ CREATE TABLE dbo.[School] (
     [Address] NVARCHAR(255)
 );
 
+SET IDENTITY_INSERT dbo.[User] ON;
 INSERT INTO dbo.[User] ([Id], [ManagerId], [SchoolId], [Name], [Age], [Birthday], [IsMale]) VALUES
     (1, NULL, 1, 'Alice', 45, '1993-01-01', 0),
     (2, 1, 1, 'Bob', 31, '1998-02-02', 1),
@@ -21,7 +20,7 @@ INSERT INTO dbo.[User] ([Id], [ManagerId], [SchoolId], [Name], [Age], [Birthday]
     (4, 2, 2, 'David', 35, '1988-04-04', 1),
     (5, 4, 3, 'Eve', 22, '2001-05-05', 0),
     (6, 4, 3, 'Frank', 27, '1996-06-06', 1);
-
+SET IDENTITY_INSERT dbo.[User] OFF;
 INSERT INTO dbo.[School] ([Id], [Name], [Address]) VALUES
     (1, 'School A', 'Address A'),
     (2, 'School B', 'Address B'),

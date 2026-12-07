@@ -8,6 +8,9 @@ public sealed class SqliteDialect(string? schema = null) : SqlDialectBase
     public override string? DefaultSchema => schema;
     public override bool SupportsRecursiveCte => true;
     public override bool SupportsUpdate => true;
+    public override bool SupportsInsert => true;
+    public override string RenderInsert(InsertParts parts)
+        => $"{base.RenderInsert(parts)}\nRETURNING {string.Join(", ", parts.KeyColumns)}";
     public override IEnumerable<SqlFunctionDefintion> CreateBuiltinFunctions()
         => new SqliteFunctionDefinitionBuiltin().CreateAllFunctions();
 

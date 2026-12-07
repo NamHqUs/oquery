@@ -275,6 +275,24 @@ Update
 
 Only one `Update` clause is allowed. Its `Where` is required. See the Update section of [MANUAL.md](MANUAL.md).
 
+### Insert clause
+
+`Insert` adds rows to the entity named in the header. The header lists the fields. Each following line is one row, with its values in the same order as the fields. Text values use single quotes (`''` writes one quote); numbers, `true`, `false`, and `null` are not quoted.
+
+```text
+User: Manager.Name, SchoolId, Name, Age, Birthday
+  Insert
+    'Charlie', 2, 'Json, Smith', 34, '2001-01-01'
+    'Eve', 2, 'Tom, Smith', 34, '2001-01-01'
+```
+
+- A field such as `Manager.Name` is a lookup relation plus a field. The engine finds the related row whose `Name` matches and stores that row's key in the root field (`ManagerId`). If no row matches, or more than one row matches, the insert throws `InvalidOperationException` and nothing is inserted. Fields of the same relation (`Manager.Name, Manager.Age`) must match one row together.
+- Only one-hop lookup relations can be resolved. A collection relation or a deeper path throws `NotSupportedException`.
+- A row must have one value per header field, or the text throws `FormatException`.
+- The header is a field list only. `Where`, `Join`, `OrderBy`, `Skip`, `Take`, and Select stages cannot be combined with `Insert`, and an `Insert` block cannot also have `Update` or `Delete`.
+- All rows are inserted in one transaction, in batches of one multi-row `INSERT` each. If any statement fails, nothing is inserted.
+- The result is an `InsertResult` holding the generated primary key of each inserted row, in row order. Dialects that return generated keys support it (SQLite, PostgreSQL, CockroachDB, SQL Server); others throw `NotSupportedException`.
+
 ### Delete clause
 
 `Delete` removes the rows that the query's `Where` selects. Its options follow the keyword on the same line.

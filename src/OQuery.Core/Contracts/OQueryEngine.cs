@@ -1,3 +1,4 @@
+using OQuery.Operations.Modify;
 using OQuery.Operations.Read;
 using OQuery.QueryDefinitions.Parsers;
 using System.Data;
@@ -66,6 +67,16 @@ public class OQueryEngine(
     public int Update(UpdateStatement statement, bool confirmMultipleRows = false)
         => OQueryableCreator.FromDefinition(this, statement.ToSelection())
             .Update(statement.Update, confirmMultipleRows);
+
+    /// <summary>
+    /// Runs the Insert clause of an OQuery text. The header lists the fields and each Insert line is one row.
+    /// </summary>
+    public InsertResult Insert(string oqr)
+        => Insert(QueryDefinitionOQueryParser.ParseInsert(oqr));
+
+    /// <summary>Inserts the rows of an Insert statement in one transaction and returns the generated keys of each row.</summary>
+    public InsertResult Insert(InsertStatement statement)
+        => new InsertOperation(metaProvider, functionProvider, _sqlDialect, dbConnection).Execute(statement);
 
 
     public void Dispose()

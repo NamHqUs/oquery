@@ -64,7 +64,7 @@ internal sealed record OperationTarget(
         return new OperationTarget(entity, relationPath, isCollection, ResolveKeyFields(metaProvider, entity), fields);
     }
 
-    private static IReadOnlyList<string> ResolveKeyFields(IMetadataProvider metaProvider, IEntity entity)
+    public static IReadOnlyList<string> ResolveKeyFields(IMetadataProvider metaProvider, IEntity entity)
     {
         if (entity is Entity { PrimaryKey: { Count: > 0 } primaryKey })
             return primaryKey;
@@ -75,7 +75,7 @@ internal sealed record OperationTarget(
             return ["Id"];
 
         throw new InvalidOperationException(
-            $"Entity '{entity.Name}' needs a PrimaryKey (or an 'Id' field) before rows can be updated.");
+            $"Entity '{entity.Name}' needs a PrimaryKey (or an 'Id' field) before its rows can be written.");
     }
 
     private static (string? RelationPath, string FieldName) SplitPath(string path)

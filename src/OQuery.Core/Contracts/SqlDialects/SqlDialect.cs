@@ -56,6 +56,10 @@ public interface ISqlDialect
     bool SupportsRecursiveCte => false;
     bool SupportsUpdate => false;
     bool SupportsDelete => false;
+    /// <summary>True when the dialect can return the generated keys of a multi-row insert (see RenderInsert).</summary>
+    bool SupportsInsert => false;
+    string RenderInsert(InsertParts parts)
+        => $"INSERT INTO {parts.Target} ({parts.ColumnList})\nVALUES {parts.ValueList}";
     /// <summary>False when recursive CTEs cannot use UNION (SQL Server), so a data cycle cannot end.</summary>
     bool SupportsRecursiveUnion => false;
     /// <summary>False when the dialect rejects WITH in front of UPDATE; key CTEs are then inlined.</summary>
@@ -87,6 +91,19 @@ public interface ISqlDialect
             ? commandText
             : commandText + $"\n-- Parameters: {string.Join(", ", parameters.Select(parameter =>
                 $"{parameter.Name} = {FormatParameterValue(parameter.Value)}"))}";
+}
+
+/// <summary>
+/// The pieces of a multi-row insert. Columns and KeyColumns are quoted, and each row lists one rendered value per column.
+/// </summary>
+public sealed record InsertParts(
+    string Target,
+    IReadOnlyList<string> Columns,
+    IReadOnlyList<IReadOnlyList<string>> Rows,
+    IReadOnlyList<string> KeyColumns)
+{
+    public string ColumnList => string.Join(", ", Columns);
+    public string ValueList => string.Join(", ", Rows.Select(row => $"({string.Join(", ", row)})"));
 }
 
 public sealed record PreparedSqlCommand(
