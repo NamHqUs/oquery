@@ -24,8 +24,12 @@ public record FunctionFieldDefinition(MatchOperation Oper, string FunctionName, 
     public bool IsDistinct { get; init; }
     /// <summary>A pipeline stage such as <c>Source.Avg()</c>: the aggregate is computed as a window over the source.</summary>
     public bool IsWindow { get; init; }
+    /// <summary>The user-facing text of a parsed chain such as <c>Members.Where(p).Sum(x)</c>; the internal name is not shown.</summary>
+    public string? SurfaceText { get; init; }
     public string ToText()
     {
+        if (SurfaceText is not null)
+            return SurfaceText;
         if (IsWindow && Arguments is [var source])
             return $"{(source is GroupFieldDefintion group ? $"({FieldDefinitionHelper.Format(group.Fields)})" : source.ToText())}.{FunctionName}()";
 
@@ -34,6 +38,25 @@ public record FunctionFieldDefinition(MatchOperation Oper, string FunctionName, 
                 ? FieldDefinitionHelper.Format(group.Fields)
                 : argument.ToText()))})";
     }
+}
+
+/// <summary>
+/// A row-expanding collection projection such as <c>Members.Where(p).FirstName</c> (one row per matching child)
+/// or <c>Members.Where(p).Select(FirstName, Count())</c> (one row per group). <see cref="GroupKeys"/> is empty for the former.
+/// </summary>
+public record CollectionFieldDefinition(
+    MatchOperation Oper,
+    string Path,
+    string Predicate,
+    IReadOnlyList<string> GroupKeys,
+    IFieldDefinition Item) : IFieldDefinition
+{
+    public CollectionFieldDefinition(string path, string predicate, IReadOnlyList<string> groupKeys, IFieldDefinition item)
+        : this(MatchOperation.Add, path, predicate, groupKeys, item) { }
+
+    public string SurfaceText { get; init; } = string.Empty;
+
+    public string ToText() => SurfaceText;
 }
 
 public record GroupFieldDefintion(MatchOperation Oper, IFieldDefinition[] Fields) : IFieldDefinition

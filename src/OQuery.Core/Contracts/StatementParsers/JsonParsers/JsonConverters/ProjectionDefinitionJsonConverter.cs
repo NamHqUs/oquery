@@ -66,6 +66,7 @@ public sealed class ProjectionDefinitionJsonConverter : JsonConverter<Projection
             "math" => ParseMathField(element),
             "group" => ParseGroup(element),
             "function" => ParseFunction(element),
+            "collection" => ParseCollection(element),
             "condition" => ParseCondition(element),
             _ => throw new JsonException($"Invalid projection expression kind [{kindElement.GetString()}].")
         };
@@ -101,8 +102,27 @@ public sealed class ProjectionDefinitionJsonConverter : JsonConverter<Projection
             FunctionFieldDefinition value => value with { Oper = operation },
             GroupFieldDefintion value => value with { Oper = operation },
             ConditionFieldDefinition value => value with { Oper = operation },
+            CollectionFieldDefinition value => value with { Oper = operation },
             _ => throw new JsonException("A projection operator requires a supported field expression.")
         };
+
+    private static IFieldDefinition ParseCollection(JsonElement element)
+    {
+        var keys = TryGetProperty(element, "keys", out var keysElement)
+            ? keysElement.EnumerateArray().Select(key => key.GetString()!).ToList()
+            : new List<string>();
+        if (!TryGetProperty(element, "item", out var itemElement))
+            throw new JsonException("A collection projection requires an item.");
+
+        return new CollectionFieldDefinition(
+            ReadString(element, "path"),
+            ReadString(element, "predicate"),
+            keys,
+            ParseField(itemElement))
+        {
+            SurfaceText = ReadString(element, "surface")
+        };
+    }
 
     private static MatchOperation ParseMathOperation(string value)
     {
@@ -243,6 +263,24 @@ public sealed class ProjectionDefinitionJsonConverter : JsonConverter<Projection
                 writer.WriteString("kind", "value");
                 writer.WritePropertyName("value");
                 JsonSerializer.Serialize(writer, constant.Value);
+                return;
+            case CollectionFieldDefinition collection:
+                writer.WriteString("kind", "collection");
+                writer.WriteString("path", collection.Path);
+                writer.WriteString("predicate", collection.Predicate);
+                writer.WriteString("surface", collection.SurfaceText);
+                writer.WritePropertyName("keys");
+                writer.WriteStartArray();
+                foreach (var key in collection.GroupKeys)
+                    writer.WriteStringValue(key);
+                writer.WriteEndArray();
+                writer.WritePropertyName("item");
+                WriteField(writer, collection.Item, options);
+                return;
+            case FunctionFieldDefinition { SurfaceText: not null } chain:
+                // A chain is stored as its user-facing text so it re-parses as the same filtered aggregate.
+                writer.WriteString("kind", "field");
+                writer.WriteString("field", chain.SurfaceText);
                 return;
             case FunctionFieldDefinition function:
                 writer.WriteString("kind", "function");

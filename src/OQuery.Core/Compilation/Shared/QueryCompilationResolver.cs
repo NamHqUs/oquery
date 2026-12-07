@@ -70,8 +70,14 @@ class QueryCompilationResolver(
             throw new UnauthorizedAccessException(
                 "COUNT(*) is not allowed. Specify an authorized field to count.");
 
+        return CreateScalarAggregate(tableContext, "Count", fieldName);
+    }
+
+    // Builds a scalar aggregate over a filtered collection context, e.g. Sum/Avg/Min/Max of a field on matching rows.
+    public AggregateExpression CreateScalarAggregate(TableExpression tableContext, string functionName, string fieldName)
+    {
         var field = ParseFieldPath(tableContext, fieldName);
-        var definition = functionProvider.GetFunction("Count");
+        var definition = functionProvider.GetFunction(functionName);
         return new AggregateExpression(
             tableContext,
             new FunctionSqlExpression(
@@ -114,6 +120,11 @@ class QueryCompilationResolver(
 
         if (TryParseScalarReceiverFunction(tableContext, fieldPath, out var receiverFunction))
             return ParseFunctionExpression(tableContext, receiverFunction, 0);
+
+        // A filtered chain such as Members.Where(p).Count() is a function over the collection, not a dotted path.
+        if (CollectionChainParser.IsChain(fieldPath) &&
+            FieldDefinitionParser.Parse(fieldPath) is FunctionFieldDefinition chainFunction)
+            return ParseFunctionExpression(tableContext, chainFunction, 0);
 
         if (TryParseFunction(fieldPath, out var wrappedFunction))
             return ParseFunctionExpression(tableContext, wrappedFunction, 0);
@@ -176,6 +187,7 @@ class QueryCompilationResolver(
             ConstFieldDefinition value => ParseValueExpression(value),
             GroupFieldDefintion group => ParseGroupExpression(tableContext, group, depth),
             FunctionFieldDefinition function => ParseFunctionExpression(tableContext, function, depth),
+            CollectionFieldDefinition collection => ParseCollectionField(tableContext, collection),
             _ => throw new FormatException($"Unsupported query expression [{expression.GetType().Name}].")
         };
     }
@@ -885,9 +897,14 @@ class QueryCompilationResolver(
                 $"Aggregate function [{aggregateDefinition.FunctionName}] did not produce a SQL function.");
         var aggregateAlias = grouped.AddAggregate(function);
         var value = new FieldExpression(grouped.Alias, new Field(aggregateAlias, aggregateAlias));
-        var isCount = string.Equals(aggregateDefinition.FunctionName, "Count", StringComparison.OrdinalIgnoreCase);
+        var isCount = IsCountAggregate(aggregateDefinition.FunctionName);
         return new AggregateExpression(grouped, function, groupedJoinValue: value, groupedJoinCount: isCount);
     }
+
+    // Count-style aggregates render 0 (not NULL) for a parent with no matching rows.
+    private static bool IsCountAggregate(string functionName)
+        => string.Equals(functionName, "Count", StringComparison.OrdinalIgnoreCase) ||
+           string.Equals(functionName, "CountIf", StringComparison.OrdinalIgnoreCase);
 
     private static FunctionFieldDefinition RemoveTableQualifier(
         FunctionFieldDefinition aggregateDefinition,
@@ -1494,7 +1511,7 @@ class QueryCompilationResolver(
         // Hops after the grouped relation are joined inside the grouped source, so the
         // aggregate reads the same flat row set as an equivalent single-hop argument path.
         var aggregateSource = ApplyJoin(grouped.Source, innerSteps);
-        var isCount = string.Equals(aggregateDefinition.FunctionName, "Count", StringComparison.OrdinalIgnoreCase);
+        var isCount = IsCountAggregate(aggregateDefinition.FunctionName);
         _state.AggregateScopes.Push(new FunctionAggregateScope(grouped, tableContext, relation));
         FunctionSqlExpression function;
         try
@@ -1513,6 +1530,111 @@ class QueryCompilationResolver(
         var aggregateAlias = grouped.AddAggregate(function);
         var value = new FieldExpression(grouped.Alias, new Field(aggregateAlias, aggregateAlias));
         return new AggregateExpression(grouped, function, groupedJoinValue: value, groupedJoinCount: isCount);
+    }
+
+    // Row-expanding collection fields. Path.Where(p).Field joins the matching children (one row each);
+    // Path.Where(p).Select(keys, items) joins one row per group, with the predicate applied before grouping.
+    private SqlExpression ParseCollectionField(TableExpression tableContext, CollectionFieldDefinition field)
+    {
+        if (field.Path.Contains('.'))
+            throw new NotSupportedException(
+                $"Row-expanding collection fields support one collection relation; [{field.Path}] is a path.");
+
+        var relation = tableContext.Entity.GetRelation(field.Path);
+        if (relation.Type != RelationType.Collection)
+            throw new FormatException($"[{field.Path}] is not a collection relation.");
+        var childEntity = metaProvider.GetEntity(relation.RefEntity);
+
+        return field.GroupKeys.Count == 0
+            ? ParseFilteredJoinField(tableContext, relation, childEntity, field)
+            : ParseGroupedCollectionField(tableContext, relation, childEntity, field);
+    }
+
+    private SqlExpression ParseFilteredJoinField(
+        TableExpression tableContext,
+        Relation relation,
+        IEntity childEntity,
+        CollectionFieldDefinition field)
+    {
+        var cacheKey = $"{relation.Name}|where:{field.Predicate}";
+        if (!tableContext.JoinedTables.TryGetValue(cacheKey, out var joined))
+        {
+            joined = CreateTableContext(childEntity);
+            joined.JoinRoot = tableContext.JoinHost;
+            tableContext.JoinedTables[cacheKey] = joined;
+            // The predicate belongs to the ON clause, so a parent without a matching child keeps a NULL row.
+            var conditions = new List<SqlExpression>(BuildJoinKeys(tableContext, joined, relation))
+            {
+                CompilePredicate(joined, field.Predicate)
+            };
+            tableContext.JoinHost.Joins.Add(new JoinExpression(joined, "LEFT JOIN", conditions));
+        }
+
+        return ParseQueryExpression(joined, field.Item, 1);
+    }
+
+    private SqlExpression ParseGroupedCollectionField(
+        TableExpression tableContext,
+        Relation relation,
+        IEntity childEntity,
+        CollectionFieldDefinition field)
+    {
+        var cacheKey = $"select|{relation.Name}|where:{field.Predicate}|keys:{string.Join(",", field.GroupKeys)}";
+        if (!tableContext.GroupedAggregateJoins.TryGetValue(cacheKey, out var grouped))
+        {
+            var source = CreateTableContext(childEntity);
+            // The filter is a WHERE on the grouped source, so only matching rows form groups.
+            source.SqlWhere.Add(CompilePredicate(source, field.Predicate));
+            var keyFields = relation.RefKeys
+                .Select(key => new Field(key.RefDbColumn, key.RefDbColumn))
+                .ToList();
+            foreach (var keyName in field.GroupKeys)
+                keyFields.Add(((FieldExpression)ParseFieldPath(source, keyName)).MetaField);
+
+            grouped = new GroupedAggregateTableExpression(source, GetNextAlias(), keyFields);
+            tableContext.GroupedAggregateJoins[cacheKey] = grouped;
+            var conditions = relation.RefKeys
+                .Select(key => (SqlExpression)new BinarySqlExpression(
+                    new FieldExpression(grouped.Alias, new Field(key.RefDbColumn, key.RefDbColumn)),
+                    "=",
+                    new FieldExpression(tableContext.Alias, new Field(key.DbColumn, key.DbColumn)),
+                    typeof(bool)))
+                .ToArray();
+            tableContext.JoinHost.Joins.Add(new JoinExpression(grouped, "LEFT JOIN", conditions));
+        }
+
+        switch (field.Item)
+        {
+            case FieldDefinition key:
+                var keyField = grouped.Keys.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Name, key.FieldName, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new FormatException($"[{key.FieldName}] is not a group key of [{field.Path}].");
+                return new FieldExpression(grouped.Alias, keyField);
+
+            case FunctionFieldDefinition aggregate:
+                var isCount = IsCountAggregate(aggregate.FunctionName);
+                var function = isCount && aggregate.Arguments.Length == 0
+                    ? CountMatchedInnerRows(grouped.Source, relation)
+                    : ParseFunctionExpression(grouped.Source, aggregate, 0) as FunctionSqlExpression
+                        ?? throw new InvalidOperationException(
+                            $"Aggregate function [{aggregate.FunctionName}] did not produce a SQL function.");
+                var aggregateAlias = grouped.AddAggregate(function);
+                return new AggregateExpression(
+                    grouped,
+                    function,
+                    groupedJoinValue: new FieldExpression(grouped.Alias, new Field(aggregateAlias, aggregateAlias)),
+                    groupedJoinCount: isCount);
+
+            default:
+                throw new FormatException($"Unsupported grouped item in [{field.Path}].");
+        }
+    }
+
+    private SqlExpression CompilePredicate(TableExpression table, string predicate)
+    {
+        var parsed = ConditionDefinitionParser.Parse(predicate)
+            ?? throw new FormatException($"Where({predicate}) requires a predicate expression.");
+        return ParsePredicateExpression(table, parsed, 1);
     }
 
     // Hops after the grouped relation are LEFT JOINs, so COUNT(1) would also count unmatched rows.

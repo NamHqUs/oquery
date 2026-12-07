@@ -18,6 +18,26 @@ public static partial class FluentQueryExtensions
     public static List<Dictionary<string, object?>> Take(this IOQuery source, int count)
         => source.TakeQuery(count).ToList();
 
+    public static decimal? Sum(this IOQuery source, string field)
+        => ExecuteNumericAggregate(source, MethodBase.GetCurrentMethod()!, field);
+
+    public static decimal? Average(this IOQuery source, string field)
+        => ExecuteNumericAggregate(source, MethodBase.GetCurrentMethod()!, field);
+
+    public static decimal? Min(this IOQuery source, string field)
+        => ExecuteNumericAggregate(source, MethodBase.GetCurrentMethod()!, field);
+
+    public static decimal? Max(this IOQuery source, string field)
+        => ExecuteNumericAggregate(source, MethodBase.GetCurrentMethod()!, field);
+
+    private static decimal? ExecuteNumericAggregate(IOQuery source, MethodBase method, string field)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(field);
+        var expression = source.CreateQuery(method, Expression.Constant(field)).Expression;
+        var value = source.Provider.ExecuteScalar(expression);
+        return value is null or DBNull ? null : Convert.ToDecimal(value, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     public static List<Dictionary<string, object?>> ToList(this IOQuery source)
         => [.. (IEnumerable<Dictionary<string, object?>>)source];
 

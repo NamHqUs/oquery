@@ -35,6 +35,33 @@ class ClauseVisitor(QueryCompilationResolver queryContext)
         return tableContext;
     }
 
+    private TableExpression CreateFluentAggregate(TableExpression tableContext, MethodCallExpression methodCall)
+    {
+        var name = methodCall.Method.Name;
+        if (methodCall.Arguments.Count != 2 ||
+            methodCall.Arguments[1] is not ConstantExpression { Value: string fieldName } ||
+            string.IsNullOrWhiteSpace(fieldName))
+        {
+            if (name == nameof(FluentQueryExtensions.Count))
+                throw new UnauthorizedAccessException(
+                    "COUNT(*) is not allowed. Specify an authorized field to count.");
+            throw new FormatException($"{name}() requires a field argument.");
+        }
+
+        if (name == nameof(FluentQueryExtensions.Count))
+            return QueryContext.CreateCountAggregate(tableContext, fieldName);
+
+        var functionName = name switch
+        {
+            nameof(FluentQueryExtensions.Sum) => "Sum",
+            nameof(FluentQueryExtensions.Average) => "Avg",
+            nameof(FluentQueryExtensions.Min) => "Min",
+            nameof(FluentQueryExtensions.Max) => "Max",
+            _ => throw new NotImplementedException($"not support aggregate {name}.")
+        };
+        return QueryContext.CreateScalarAggregate(tableContext, functionName, fieldName);
+    }
+
     private static bool IsCollectionAny(IReadOnlyList<MethodCallExpression> statements)
         => statements.Count > 1 &&
             statements[0].Method == _queryMethod &&
@@ -316,12 +343,11 @@ class ClauseVisitor(QueryCompilationResolver queryContext)
                 return tableContext;
 
             case nameof(FluentQueryExtensions.Count):
-                if (methodCall.Arguments.Count != 2 ||
-                    methodCall.Arguments[1] is not ConstantExpression { Value: string fieldName } ||
-                    string.IsNullOrWhiteSpace(fieldName))
-                    throw new UnauthorizedAccessException(
-                        "COUNT(*) is not allowed. Specify an authorized field to count.");
-                return QueryContext.CreateCountAggregate(tableContext, fieldName);
+            case nameof(FluentQueryExtensions.Sum):
+            case nameof(FluentQueryExtensions.Average):
+            case nameof(FluentQueryExtensions.Min):
+            case nameof(FluentQueryExtensions.Max):
+                return CreateFluentAggregate(tableContext, methodCall);
 
             case nameof(FluentQueryExtensions.ToList):
                 return tableContext;

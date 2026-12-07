@@ -10,6 +10,12 @@ internal static class FieldDefinitionParser
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         text = text.Trim();
 
+        if (CollectionChainParser.TryParseAggregate(text, out var chainAggregate))
+            return chainAggregate;
+
+        if (CollectionChainParser.TryParseField(text, out var chainField))
+            return chainField;
+
         if (TryParseAggregatePipeline(text, out var pipeline))
             return pipeline;
 
@@ -32,7 +38,8 @@ internal static class FieldDefinitionParser
                     ? new FieldDefinition(argument)
                     : ParseArgument(argument))
                 .ToArray();
-            return new FunctionFieldDefinition(text[..opening].Trim(), arguments)
+            var functionName = text[..opening].Trim();
+            return new FunctionFieldDefinition(functionName, arguments)
             {
                 IsDistinct = isDistinct
             };
@@ -118,7 +125,7 @@ internal static class FieldDefinitionParser
 
         if (IsWrappedBy(text, '(', ')'))
             return ParseExpression(text[1..^1]);
-        if (TryGetFunctionCall(text, out _) || IsWrappedBy(text, '<', '>'))
+        if (TryGetFunctionCall(text, out _) || IsWrappedBy(text, '<', '>') || CollectionChainParser.IsChain(text))
             return [Parse(text)];
 
         return ParseSequenceFields(text);
@@ -312,6 +319,7 @@ internal static class FieldDefinitionParser
             ConstFieldDefinition value => value with { Oper = operation },
             FunctionFieldDefinition value => value with { Oper = operation },
             GroupFieldDefintion value => value with { Oper = operation },
+            CollectionFieldDefinition value => value with { Oper = operation },
             _ => throw new FormatException("A mathematical operator requires a supported field expression.")
         };
 
@@ -325,7 +333,8 @@ internal static class FieldDefinitionParser
 
         if (IsWrappedBy(text, '(', ')') ||
             IsWrappedBy(text, '<', '>') ||
-            TryGetFunctionCall(text, out _))
+            TryGetFunctionCall(text, out _) ||
+            CollectionChainParser.IsChain(text))
         {
             return Parse(text);
         }

@@ -60,6 +60,25 @@ Date parts in templates are fixed per function (for example `DaysTo` is
 | `MaxIf` | `expression: Number`, `predicate: Boolean` | Number | yes | `MAX(CASE WHEN {2} THEN {1} END)` | Maximum value on matching rows. |
 | `MedicalLossRatio` | `claimsPaid: Number`, `premiumRevenue: Number` | Number | yes | `ROUND(100.0 * COALESCE(MAX({1}), 0) / NULLIF(MAX({2}), 0), 2)` | Paid claims as a percentage of premium revenue. |
 
+### Where chain (filtered aggregates)
+
+`Where` is not a function and has no row in the table above. It is a syntax
+that filters a collection path, or the root rows, before an aggregate. The
+`*If` functions above remain available and are the same filtered aggregates:
+
+| Chain | Lowered to |
+|---|---|
+| `Where(p).Count()` | `COUNT(CASE WHEN p THEN 1 END)` |
+| `Where(p).Count(expression)` | `COUNT(CASE WHEN p THEN expression END)` |
+| `Where(p).Count(distinct expression)` | `COUNT(DISTINCT CASE WHEN p THEN expression END)` |
+| `Where(p).Sum(expression)` | `SUM(CASE WHEN p THEN expression END)` |
+| `Where(p).Avg(expression)`, `Min`, `Max` | `AVG`, `MIN`, `MAX` over `CASE WHEN p THEN expression END` |
+
+A path such as `Members.Where(p).Sum(Salary)` filters the related rows, and
+`Where(p).Sum(Amount)` filters the root rows. `Select(Count(), Sum(expression))`
+after a `Where` shares one filter across several aggregates. See
+[OQUERY-SYNTAX.md](./OQUERY-SYNTAX.md) section 8.
+
 ## 2. Window functions
 
 Window functions return a value per detail row and do not collapse rows.

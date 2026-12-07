@@ -521,6 +521,8 @@ internal sealed class SqlStatementGenerator(ISqlDialect dialect)
                 var sourceSql = RenderTable(grouped.Source) +
                     string.Concat(grouped.Source.Joins.Select(join =>
                         $"\n\t{join.JoinType} {RenderTable(join.Table)} ON {string.Join(" AND ", join.Conditions.Select(RenderExpression))}"));
+                if (grouped.Source.SqlWhere.Count > 0)
+                    sourceSql += "\nWHERE " + string.Join(" AND ", grouped.Source.SqlWhere.Select(RenderExpression));
 
                 return $"(\nSELECT {selectSql}\nFROM {sourceSql}\nGROUP BY {groupSql}\n) {grouped.Alias}";
             }

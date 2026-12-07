@@ -277,25 +277,61 @@ public sealed class AggregateProjectionTests : QueryTestBase
     }
 
     [Test]
+    public void CollectionField_Projection_FilteredCount()
+    {
+        var query = _db.Query(QueryDefinitionOQueryParser.Parse("""
+            User: Id, Name, Members.Name, Members.Where(Name like <Bob>).Count(), Members.Where(Name like <David>).Count()
+            """));
+        var data = query.ToList();
+
+        var actualValues = data
+            .GroupBy(record => (string)record["Name"]!)
+            .ToDictionary(
+                group => group.Key,
+                group => (
+                    Bob: Convert.ToInt32(group.First()["Members.Where(Name like <Bob>).Count()"]),
+                    David: Convert.ToInt32(group.First()["Members.Where(Name like <David>).Count()"])));
+
+        Assert.That(actualValues, Is.EqualTo(new Dictionary<string, (int Bob, int David)>
+        {
+            ["Alice"] = (1, 0),
+            ["Bob"] = (0, 1),
+            ["Charlie"] = (0, 0),
+            ["David"] = (0, 0),
+            ["Eve"] = (0, 0),
+            ["Frank"] = (0, 0),
+        }));
+    }
+
+    [Test]
+    public void CollectionField_Projection_FilteredCount_WithExpressionMatchesOneArgumentForm()
+    {
+        var data = _db.Query(QueryDefinitionOQueryParser.Parse("""
+            User: Name, Members.Where(Name like <Bob>).Count(), Members.Where(Name like <Bob>).Count(Id)
+            """)).ToList();
+
+        Assert.That(data.Select(record => (
+            Name: (string)record["Name"]!,
+            OneArgument: Convert.ToInt32(record["Members.Where(Name like <Bob>).Count()"]),
+            TwoArguments: Convert.ToInt32(record["Members.Where(Name like <Bob>).Count(Id)"])))
+            .All(row => row.OneArgument == row.TwoArguments), Is.True);
+    }
+
+    [Test]
     public void CollectionField_Projection_ConditionalAggregates()
     {
-        var query = _db.Query("User")
-            .Select(
-                "Name",
-                "Members.CountIf(Name like <Bob>)",
-                "Members.SumIf(Age, Name like <Bob>)",
-                "Members.AvgIf(Age, Name like <Bob>)",
-                "Members.MinIf(Age, Name like <Bob>)",
-                "Members.MaxIf(Age, Name like <Bob>)");
+        var query = _db.Query(QueryDefinitionOQueryParser.Parse("""
+            User: Name, Members.Where(Name like <Bob>).Count(), Members.Where(Name like <Bob>).Sum(Age), Members.Where(Name like <Bob>).Avg(Age), Members.Where(Name like <Bob>).Min(Age), Members.Where(Name like <Bob>).Max(Age)
+            """));
         var data = query.ToList().ToDictionary(
             record => (string)record["Name"]!,
             record => new
             {
-                Count = Convert.ToInt32(record["Members.CountIf(Name like <Bob>)"]),
-                Sum = Convert.ToInt32(record["Members.SumIf(Age, Name like <Bob>)"]),
-                Average = Convert.ToInt32(record["Members.AvgIf(Age, Name like <Bob>)"]),
-                Minimum = Convert.ToInt32(record["Members.MinIf(Age, Name like <Bob>)"]),
-                Maximum = Convert.ToInt32(record["Members.MaxIf(Age, Name like <Bob>)"])
+                Count = Convert.ToInt32(record["Members.Where(Name like <Bob>).Count()"]),
+                Sum = Convert.ToInt32(record["Members.Where(Name like <Bob>).Sum(Age)"]),
+                Average = Convert.ToInt32(record["Members.Where(Name like <Bob>).Avg(Age)"]),
+                Minimum = Convert.ToInt32(record["Members.Where(Name like <Bob>).Min(Age)"]),
+                Maximum = Convert.ToInt32(record["Members.Where(Name like <Bob>).Max(Age)"])
             });
 
         Assert.That(data["Alice"], Is.EqualTo(new
@@ -379,6 +415,236 @@ public sealed class AggregateProjectionTests : QueryTestBase
             Is.True);
     }
 
+    // Members of each manager, read from the Manager relation: a user's members are the users whose Manager is that user.
+    private static Dictionary<string, List<(string Name, int Age)>> MembersByManagerName(IReadOnlyList<Dictionary<string, object?>> users)
+    {
+        var nameById = users.ToDictionary(row => Convert.ToInt64(row["Id"]), row => (string)row["Name"]!);
+        return users
+            .Where(row => row["Manager.Id"] is not null)
+            .GroupBy(row => nameById[Convert.ToInt64(row["Manager.Id"])])
+            .ToDictionary(
+                group => group.Key,
+                group => group.Select(row => ((string)row["Name"]!, Convert.ToInt32(row["Age"]))).ToList());
+    }
+
+    private Dictionary<string, List<(string Name, int Age)>> ManagerMembers()
+        => MembersByManagerName(_db.Query("User").Select("Id", "Name", "Age", "Manager.Id").ToList());
+
+    [Test]
+    public void CollectionChain_WhereAggregate_MatchesMemberOracle()
+    {
+        var members = ManagerMembers();
+        var chained = _db.Query(QueryDefinitionOQueryParser.Parse("""
+            User: Name,
+              Members.Where(Name like <Bob>).Count() BobCount,
+              Members.Where(Name like <Bob>).Sum(Age) BobAge
+            """)).ToList();
+
+        Assert.That(chained, Is.Not.Empty);
+        foreach (var row in chained)
+        {
+            var bobs = members.GetValueOrDefault((string)row["Name"]!, []).Where(member => member.Name == "Bob").ToList();
+            Assert.That(Convert.ToInt32(row["BobCount"]), Is.EqualTo(bobs.Count));
+            Assert.That(ToDecimal(row["BobAge"]), Is.EqualTo(bobs.Count == 0 ? null : (decimal?)bobs.Sum(member => member.Age)));
+        }
+    }
+
+    [Test]
+    public void CollectionChain_SelectWithoutGroupKeys_ExpandsToOneColumnPerAggregate()
+    {
+        var members = ManagerMembers();
+        var chained = _db.Query(QueryDefinitionOQueryParser.Parse("""
+            User: Name,
+              Members.Where(Name like <Bob>).Select(Count(), Max(Age))
+            """)).ToList();
+
+        Assert.That(chained, Is.Not.Empty);
+        foreach (var row in chained)
+        {
+            var bobs = members.GetValueOrDefault((string)row["Name"]!, []).Where(member => member.Name == "Bob").ToList();
+            var values = row.Where(pair => pair.Key != "Name").Select(pair => ToDecimal(pair.Value)).ToList();
+            Assert.That(values, Is.EquivalentTo(new decimal?[]
+            {
+                bobs.Count,
+                bobs.Count == 0 ? null : bobs.Max(member => member.Age),
+            }));
+        }
+    }
+
+    [Test]
+    public void CollectionChain_SelectWithGroupKey_RejectsItemsThatAreNeitherFieldsNorAggregates()
+    {
+        Assert.That(
+            () => QueryDefinitionOQueryParser.Parse("User: Name, Members.Where(Age > <30>).Select(Name, Foo(Age))"),
+            Throws.TypeOf<FormatException>().With.Message.Contains("neither a field nor an aggregate"));
+    }
+
+    [Test]
+    public void CollectionChain_CountDistinct_MatchesMemberOracle()
+    {
+        var members = ManagerMembers();
+        var chained = _db.Query(QueryDefinitionOQueryParser.Parse("""
+            User: Name,
+              Members.Where(Age > <0>).Count(distinct Name) Distinct
+            """)).ToList();
+
+        Assert.That(chained, Is.Not.Empty);
+        foreach (var row in chained)
+        {
+            var expected = members.GetValueOrDefault((string)row["Name"]!, [])
+                .Where(member => member.Age > 0)
+                .Select(member => member.Name)
+                .Distinct()
+                .Count();
+            Assert.That(Convert.ToInt32(row["Distinct"]), Is.EqualTo(expected));
+        }
+    }
+
+    [Test]
+    public void CollectionChain_FluentWhereCount_MatchesMemberOracle()
+    {
+        var members = ManagerMembers();
+        var chained = _db.Query("User")
+            .Select(e => new Dictionary<string, object?>
+            {
+                { "Name", "Name" },
+                { "BobCount", e.Query("Members").Where(x => x["Name"] == "Bob").Count("Id") },
+            })
+            .ToList();
+
+        Assert.That(chained, Is.Not.Empty);
+        foreach (var row in chained)
+        {
+            var expected = members.GetValueOrDefault((string)row["Name"]!, []).Count(member => member.Name == "Bob");
+            Assert.That(Convert.ToInt32(row["BobCount"]), Is.EqualTo(expected));
+        }
+    }
+
+    [Test]
+    public void CollectionChain_FluentWhereSumMinMax_MatchMemberOracle()
+    {
+        var members = ManagerMembers();
+        var chained = _db.Query("User")
+            .Select(e => new Dictionary<string, object?>
+            {
+                { "Name", "Name" },
+                { "BobSum", e.Query("Members").Where(x => x["Name"] == "Bob").Sum("Age") },
+                { "BobMin", e.Query("Members").Where(x => x["Name"] == "Bob").Min("Age") },
+                { "BobMax", e.Query("Members").Where(x => x["Name"] == "Bob").Max("Age") },
+            })
+            .ToList();
+
+        Assert.That(chained, Is.Not.Empty);
+        foreach (var row in chained)
+        {
+            var bobs = members.GetValueOrDefault((string)row["Name"]!, []).Where(member => member.Name == "Bob").ToList();
+            Assert.That(ToDecimal(row["BobSum"]), Is.EqualTo(bobs.Count == 0 ? null : (decimal?)bobs.Sum(member => member.Age)));
+            Assert.That(ToDecimal(row["BobMin"]), Is.EqualTo(bobs.Count == 0 ? null : (decimal?)bobs.Min(member => member.Age)));
+            Assert.That(ToDecimal(row["BobMax"]), Is.EqualTo(bobs.Count == 0 ? null : (decimal?)bobs.Max(member => member.Age)));
+        }
+    }
+
+    private static decimal? ToDecimal(object? value)
+        => value is null or DBNull ? null : Convert.ToDecimal(value);
+
+    [Test]
+    public void CollectionChain_FluentStringSelect_AcceptsChainText()
+    {
+        var chained = _db.Query("User")
+            .Select("Name", "Members.Where(Name like <Bob>).Count()")
+            .ToList();
+        var text = _db.Query(QueryDefinitionOQueryParser.Parse("""
+            User: Name, Members.Where(Name like <Bob>).Count()
+            """)).ToList();
+
+        Assert.That(chained.Select(row => Convert.ToInt32(row["Members.Where(Name like <Bob>).Count()"])).ToList(),
+            Is.EqualTo(text.Select(row => Convert.ToInt32(row["Members.Where(Name like <Bob>).Count()"])).ToList()));
+    }
+
+    [Test]
+    public void CollectionChain_RootWhereCount_CountsRootRowsMatchingPredicate()
+    {
+        var data = _db.Query(QueryDefinitionOQueryParser.Parse("""
+            User: Where(Age > <30>).Count() OlderCount
+            """)).ToList();
+        var expected = _db.Query("User").Select("Id", "Age").ToList()
+            .Count(row => Convert.ToInt32(row["Age"]) > 30);
+
+        Assert.That(data, Has.Count.EqualTo(1));
+        Assert.That(Convert.ToInt32(data[0]["OlderCount"]), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void CollectionChain_ProjectionWithoutAlias_UsesChainTextAsColumnName()
+    {
+        var data = _db.Query(QueryDefinitionOQueryParser.Parse("""
+            User: Name, Members.Where(Name like <Bob>).Count()
+            """)).ToList();
+
+        Assert.That(data.SelectMany(row => row.Keys).Distinct(),
+            Does.Contain("Members.Where(Name like <Bob>).Count()"));
+    }
+
+    [Test]
+    public void CollectionChain_BareFilteredField_ExpandsOneRowPerMatchingChild()
+    {
+        var members = ManagerMembers();
+        var rows = _db.Query(QueryDefinitionOQueryParser.Parse("""
+            User: Name, Members.Where(Name like <Bob>).Age
+            """)).ToList();
+
+        var expected = new List<string>();
+        foreach (var user in _db.Query("User").Select("Name").ToList())
+        {
+            var name = (string)user["Name"]!;
+            var bobs = members.GetValueOrDefault(name, []).Where(member => member.Name == "Bob").ToList();
+            if (bobs.Count == 0)
+                expected.Add($"{name}|~");
+            expected.AddRange(bobs.Select(bob => $"{name}|{bob.Age}"));
+        }
+
+        var actual = rows.Select(row =>
+        {
+            var age = row.Keys.Single(key => key != "Name");
+            return $"{row["Name"]}|{(row[age] is null ? "~" : Convert.ToInt32(row[age]).ToString())}";
+        });
+        Assert.That(actual.Order().ToList(), Is.EqualTo(expected.Order().ToList()));
+    }
+
+    [Test]
+    public void CollectionChain_SelectWithGroupKey_ExpandsOneRowPerGroup()
+    {
+        var members = ManagerMembers();
+        var rows = _db.Query(QueryDefinitionOQueryParser.Parse("""
+            User: Name, Members.Where(Age > <0>).Select(Name, Count(), Sum(Age))
+            """)).ToList();
+
+        var expected = new List<string>();
+        foreach (var user in _db.Query("User").Select("Name").ToList())
+        {
+            var name = (string)user["Name"]!;
+            var matching = members.GetValueOrDefault(name, []).Where(member => member.Age > 0).ToList();
+            if (matching.Count == 0)
+            {
+                expected.Add($"{name}|~|0|~");
+                continue;
+            }
+            expected.AddRange(matching
+                .GroupBy(member => member.Name)
+                .Select(group => $"{name}|{group.Key}|{group.Count()}|{group.Sum(member => member.Age)}"));
+        }
+
+        const string groupColumn = "Members.Where(Age > <0>).Select(Name).Name";
+        const string countColumn = "Members.Where(Age > <0>).Select(Name, Count())";
+        const string sumColumn = "Members.Where(Age > <0>).Select(Name, Sum(Age))";
+        var actual = rows.Select(row => string.Join("|",
+            row["Name"],
+            row[groupColumn] ?? "~",
+            Convert.ToInt32(row[countColumn] ?? 0),
+            row[sumColumn] is null ? "~" : Convert.ToInt32(row[sumColumn]).ToString()));
+        Assert.That(actual.Order().ToList(), Is.EqualTo(expected.Order().ToList()));
+    }
+
     [Test]
     public void CollectionField_Projection_SumOfNestedCountIf_MatchesIndependentCount()
     {
@@ -396,6 +662,27 @@ public sealed class AggregateProjectionTests : QueryTestBase
             .ToDictionary(
                 e => (string)e["Name"]!,
                 e => Convert.ToInt32(e["Members.Sum(Members.CountIf(Age > <30>))"] ?? 0));
+
+        Assert.That(actual, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void CollectionField_Projection_SumOfNestedFilteredCount_MatchesIndependentCount()
+    {
+        var users = _db.Query("User").Select("Id", "Name", "ManagerId", "Age").ToList();
+        var expected = users.ToDictionary(
+            manager => (string)manager["Name"]!,
+            manager => users
+                .Where(member => IsManagedBy(member, manager))
+                .Sum(member => users.Count(report =>
+                    IsManagedBy(report, member) && Convert.ToInt32(report["Age"]) > 30)));
+
+        var actual = _db.Query("User")
+            .Select("Name", "Members.Sum(Members.Where(Age > <30>).Count())")
+            .ToList()
+            .ToDictionary(
+                e => (string)e["Name"]!,
+                e => Convert.ToInt32(e["Members.Sum(Members.Where(Age > <30>).Count())"] ?? 0));
 
         Assert.That(actual, Is.EqualTo(expected));
     }
@@ -555,6 +842,42 @@ public sealed class AggregateProjectionTests : QueryTestBase
     }
 
     [Test]
+    public void OQuery_ContextCollection_ResolvesMultipleFluentFilteredCountAggregates()
+    {
+        var query = _db.QueryOqr("""
+            UserRows is User:
+                Id,
+                Name,
+                Age,
+                ManagerId
+            User:
+              Join UserRows r On Id = r.ManagerId
+              Select Id,
+                Name,
+                r.Where(Name like <Bob>).Count() BobMembers,
+                r.Where(Name like <Bob>).Sum(Age) BobAgeTotal,
+                r.Where(Name like <Bob>).Avg(Age) BobAgeAverage,
+                r.Where(Name like <Bob>).Min(Age) BobYoungest,
+                r.Where(Name like <Bob>).Max(Age) BobOldest
+            """);
+
+        var data = query.ToList()
+            .GroupBy(record => (string)record["Name"]!)
+            .ToDictionary(
+                group => group.Key,
+                group => (
+                    Count: Convert.ToInt32(group.First()["BobMembers"]),
+                    Sum: Convert.ToInt32(group.First()["BobAgeTotal"]),
+                    Average: Convert.ToInt32(group.First()["BobAgeAverage"]),
+                    Minimum: Convert.ToInt32(group.First()["BobYoungest"]),
+                    Maximum: Convert.ToInt32(group.First()["BobOldest"])));
+
+        Assert.That(data["Alice"], Is.EqualTo((1, 31, 31, 31, 31)));
+        Assert.That(data["Bob"], Is.EqualTo((0, 0, 0, 0, 0)));
+        Assert.That(data["David"], Is.EqualTo((0, 0, 0, 0, 0)));
+    }
+
+    [Test]
     public void OQuery_EntityCollection_ResolvesFluentAggregateWithAlias()
     {
         var query = _db.QueryOqr("""
@@ -618,6 +941,37 @@ public sealed class AggregateProjectionTests : QueryTestBase
     }
 
     [Test]
+    public void OQuery_EntityCollection_ResolvesMultipleFluentFilteredCountAggregates()
+    {
+        var query = _db.QueryOqr("""
+            User:
+              Join User r On Id = r.ManagerId
+              Select Id,
+                Name,
+                r.Where(Name like <Bob>).Count() BobMembers,
+                r.Where(Name like <Bob>).Sum(Age) BobAgeTotal,
+                r.Where(Name like <Bob>).Avg(Age) BobAgeAverage,
+                r.Where(Name like <Bob>).Min(Age) BobYoungest,
+                r.Where(Name like <Bob>).Max(Age) BobOldest
+            """);
+
+        var data = query.ToList()
+            .GroupBy(record => (string)record["Name"]!)
+            .ToDictionary(
+                group => group.Key,
+                group => (
+                    Count: Convert.ToInt32(group.First()["BobMembers"]),
+                    Sum: Convert.ToInt32(group.First()["BobAgeTotal"]),
+                    Average: Convert.ToInt32(group.First()["BobAgeAverage"]),
+                    Minimum: Convert.ToInt32(group.First()["BobYoungest"]),
+                    Maximum: Convert.ToInt32(group.First()["BobOldest"])));
+
+        Assert.That(data["Alice"], Is.EqualTo((1, 31, 31, 31, 31)));
+        Assert.That(data["Bob"], Is.EqualTo((0, 0, 0, 0, 0)));
+        Assert.That(data["David"], Is.EqualTo((0, 0, 0, 0, 0)));
+    }
+
+    [Test]
     public void OQuery_CollectionField_Projection_Count()
     {
         var definition = QueryDefinitionOQueryParser.Parse(
@@ -643,7 +997,7 @@ public sealed class AggregateProjectionTests : QueryTestBase
     public void OQuery_GroupedAggregateExpression_WithFunctionReceiver_Rounds()
     {
         var definition = QueryDefinitionOQueryParser.Parse(
-            "User: Name, (CountIf(Age >= 30) * 100.0 / Count(Id)).Round(2) OldPercent");
+            "User: Name, (Where(Age >= 30).Count() * 100.0 / Count(Id)).Round(2) OldPercent");
         var data = _db.Query(definition).ToList();
 
         var actualValues = data.ToDictionary(

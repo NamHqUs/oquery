@@ -7,9 +7,7 @@ internal class ProjectionDefinitionParser
 {
     public static List<ProjectionDefinition> Parse(List<string?>? texts)
         => texts?.Where(e => !string.IsNullOrWhiteSpace(e))
-            .Select(e => FromText(e!))
-            .Where(e => e is not null)
-            .Select(e => e!)
+            .SelectMany(e => FromText(e!))
             .ToList() ?? [];
 
     public static List<ProjectionDefinition> Parse(string text)
@@ -17,12 +15,11 @@ internal class ProjectionDefinitionParser
             ? []
             : FieldDefinitionParser.SplitTopLevel(text, ',', '\n')
             .Where(part => !string.IsNullOrWhiteSpace(part))
-            .Select(FromText)
-            .Where(e => e is not null)
-            .Select(e => e!)
+            .SelectMany(FromText)
             .ToList();
 
-    static ProjectionDefinition? FromText(string text)
+    // A Select chain returns one projection per aggregate item, so a text item can produce several projections.
+    static List<ProjectionDefinition> FromText(string text)
     {
         text = text.Trim();
         var fieldText = text;
@@ -55,12 +52,18 @@ internal class ProjectionDefinitionParser
             }
         }
         if (fieldText.Length == 0)
-            return null;
+            return [];
+        if (CollectionChainParser.TryParseSelect(fieldText, out var selected))
+        {
+            if (alias is not null)
+                throw new FormatException("Select(...) returns several columns and cannot take a single alias.");
+            return selected.Select(field => new ProjectionDefinition(field, null)).ToList();
+        }
         var fields = FieldDefinitionParser.ParseExpression(fieldText);
         var field = fields.Length == 1
             ? fields[0]
             : new GroupFieldDefintion(fields);
-        return new ProjectionDefinition(field, alias);
+        return [new ProjectionDefinition(field, alias)];
     }
 
     private static int FindAliasStart(string text)

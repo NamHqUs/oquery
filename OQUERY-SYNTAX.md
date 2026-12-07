@@ -609,6 +609,44 @@ Members.MaxIf(Salary, Name like <Bob>)
 Members.Sum(Salary)
 ```
 
+A `Where` chain filters the collection and then aggregates the matching rows.
+It is the filtered form of each aggregate, and it works alongside the `*If`
+forms above:
+
+```text
+Members.Where(Name like <Bob>).Count()
+Members.Where(Name like <Bob>).Count(Id)
+Members.Where(Name like <Bob>).Count(distinct Name)
+Members.Where(Name like <Bob>).Sum(Salary)
+Members.Where(Name like <Bob>).Avg(Salary)
+Members.Where(Name like <Bob>).Min(Salary)
+Members.Where(Name like <Bob>).Max(Salary)
+```
+
+Without a path, `Where` filters the root rows: `Where(Status = <Paid>).Sum(Amount)`.
+`Count()` with no argument counts the matching rows of the chain.
+
+Several aggregates can share one filter with `Select`. Each aggregate becomes one
+column, and the filter is written once:
+
+```text
+User: Name,
+    Members.Where(Name like <Bob>).Select(Count(), Sum(Salary), Max(Salary))
+```
+
+`Select` with plain field names groups the matching rows. Each listed field is a
+group key, and each group becomes one row of the parent query. The filter runs
+before grouping, so a group exists only when at least one child matches:
+
+```text
+User: Name,
+    Members.Where(Salary > <120000>).Select(FirstName, Count(), Sum(Salary))
+```
+
+A parent with no matching child keeps one row with `NULL` group keys and `0` for
+`Count`, as with a left join. Items in a grouped `Select` must be group keys or
+aggregates.
+
 For metadata collection relations, the SQL generator renders these parent
 aggregates through a grouped relation source joined by the relationship key.
 Multiple aggregates over the same collection reuse one grouped source.
