@@ -416,7 +416,8 @@ public static class QueryDefinitionOQueryParser
     private static List<List<QueryBlock>> GroupStages(List<QueryBlock> blocks)
     {
         var groups = new List<List<QueryBlock>>();
-        foreach (var block in blocks)
+        foreach (var source in blocks)
+        foreach (var block in SplitWhereAfterLimit(source))
         {
             if (block.IsStage && groups.Count > 0)
                 groups[^1].Add(block);
@@ -425,6 +426,35 @@ public static class QueryDefinitionOQueryParser
         }
         return groups;
     }
+
+    // A Where after Skip or Take filters the rows those clauses kept, so it moves into an implicit stage that selects *.
+    // Joins stay in the block they were written in, because joins belong to the first stage only.
+    private static IEnumerable<QueryBlock> SplitWhereAfterLimit(QueryBlock block)
+    {
+        var limited = false;
+        for (var index = 0; index < block.Clauses.Count; index++)
+        {
+            var clause = block.Clauses[index];
+            if (clause.Name is "skip" or "take" or "pagesize" or "limit")
+                limited = true;
+            if (clause.Name != "where" || !limited)
+                continue;
+
+            var rest = block.Clauses.Skip(index).ToList();
+            block.Clauses.RemoveRange(index, rest.Count);
+            block.Clauses.AddRange(rest.Where(item => item.Name == "join"));
+            var stage = new QueryBlock(block.Name, string.Empty, "*") { IsStage = true };
+            stage.Clauses.AddRange(rest.Where(item => item.Name != "join"));
+
+            yield return block;
+            foreach (var next in SplitWhereAfterLimit(stage))
+                yield return next;
+            yield break;
+        }
+
+        yield return block;
+    }
+
 
     // The first stage is the statement itself. Each later stage reads the stage before it and is stored in Stages.
     private static QueryStatement BuildStatement(List<QueryBlock> group, out WriteClauses writes)

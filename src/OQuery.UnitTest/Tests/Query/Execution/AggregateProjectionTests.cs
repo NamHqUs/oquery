@@ -63,6 +63,34 @@ public sealed class AggregateProjectionTests : QueryTestBase
     }
 
     [Test]
+    public void RootAggregateWithStagedSelect_WhereAfterTake_FiltersTakenRows()
+    {
+        var query = QueryDefinitionOQueryParser.Parse("""
+            User: *, Count()
+              OrderBy Name Desc
+              Take 2
+              Where ManagerId is not null
+              Select Name
+            """);
+        var expectedNames = _db.Query(QueryDefinitionOQueryParser.Parse("User: Id, Name, ManagerId"))
+            .ToList()
+            .OrderByDescending(row => (string)row["Name"]!, StringComparer.Ordinal)
+            .Take(2)
+            .Where(row => row["ManagerId"] is not null)
+            .Select(row => (string)row["Name"]!)
+            .ToList();
+
+        var rows = _db.Query(query).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(expectedNames, Is.Not.Empty);
+            Assert.That(rows.Select(row => row["Name"]).ToList(), Is.EqualTo(expectedNames));
+            Assert.That(rows.All(row => row.Count == 1 && row.ContainsKey("Name")), Is.True);
+        });
+    }
+
+    [Test]
     public void CollectionField_Projection_Sum()
     {
         var query = _db.Query("User").Select("Name", "Members.Sum(Age)");

@@ -608,8 +608,8 @@ internal class QueryDefinitionOQueryParserTest : QueryTestBase
     {
         var query = QueryDefinitionOQueryParser.Parse("""
             Sellers:
-              Take 5
               Where Id > <1>
+              Take 5
               Select Id, Name
               Skip 2
             """);

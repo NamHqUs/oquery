@@ -161,8 +161,11 @@ When a query has joins, write them directly under the header. If the header has
 no projection, the query selects all fields of its source and no `Select` line
 is needed. If the header has a projection, or you want to project joined
 fields, write an explicit `Select` line after the joins. `Where`, `OrderBy`,
-`Skip`, and `Take` may appear after the joins or the projection, in any order,
-and `Where` can filter on projection aliases.
+`Skip`, and `Take` may appear after the joins or the projection, and `Where` can
+filter on projection aliases. Within one stage, `OrderBy`, `Skip`, and `Take` run
+after the `Where` clauses, whatever their line order. A `Where` written after
+`Skip` or `Take` is different: it filters the rows those clauses kept (see
+[Select stages](#select-stages)).
 
 ```text
 DiagnosisBurden is Visits:
@@ -322,6 +325,20 @@ Sellers:
 - The first stage is the header projection or the first `Select` line.
 - `Where`, `OrderBy`, `Skip`, and `Take` belong to the stage they follow, and
   can use that stage's aliases.
+- A `Where` written after `Skip` or `Take` starts an implicit stage that selects
+  `*`. That stage filters the rows the earlier `Skip` or `Take` kept. For example,
+  this keeps the two rows with the highest `Name`, drops those whose `ManagerId`
+  is null, and returns only `Name`:
+
+  ```text
+  User: *, Count()
+    OrderBy Name Desc
+    Take 2
+    Where ManagerId is not null
+    Select Name
+  ```
+
+  A `Where` before `Skip` or `Take` still filters first, as in `Where ... Take 2`.
 - A later stage can use aggregates, `*`, and aliases from the stage before it.
 - Only the first stage can have `Join` clauses.
 - `Update` and `Delete` apply to the final stage only.

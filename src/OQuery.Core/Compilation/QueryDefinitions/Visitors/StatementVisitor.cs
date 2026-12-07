@@ -647,18 +647,32 @@ internal sealed class QueryDefinitionVisitor(QueryCompilationResolver queryConte
             throw new FormatException($"Query context dependency cycle detected at [{context.Name}].");
         var projections = (context.Query.Projections ?? []).ToArray();
         if (projections.Length > 0)
-            return projections.Select(projection =>
+            return projections.SelectMany(projection =>
             {
+                if (projection.Field is FieldDefinition { FieldName: "*" })
+                    return GetSourceFields(context, definitions, visited);
+
                 var name = GetProjectionAlias(projection);
-                return new Field(name, name);
+                return [new Field(name, name)];
             }).ToList();
+
+        return GetSourceFields(context, definitions, visited);
+    }
+
+    // The fields a context reads from its source: the source context's fields, or the source entity's fields.
+    private List<Field> GetSourceFields(
+        ContextBinding context,
+        IReadOnlyDictionary<string, ContextBinding> definitions,
+        HashSet<string> visited)
+    {
         if (definitions.TryGetValue(context.Query.Entity, out var sourceContext))
-            return GetCteFields(sourceContext, definitions, visited);
+            return GetCteFields(sourceContext, definitions, new HashSet<string>(visited, StringComparer.OrdinalIgnoreCase));
 
         return queryContext.GetFields(queryContext.GetEntity(context.Query.Entity))
             .Select(field => new Field(field.Name, field.Name))
             .ToList();
     }
+
 
     private TableExpression BuildQuery(
         QueryStatementBase definition,
