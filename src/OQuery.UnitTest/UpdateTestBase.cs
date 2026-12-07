@@ -5,7 +5,7 @@ namespace OQuery.UnitTest;
 // Update tests own their Sellers, Departments, Managers and Members tables and reseed them before every test.
 public abstract class UpdateTestBase(DbTarget target) : TestBase(target)
 {
-    private sealed record SeedTable(string Name, (string Column, string Type)[] Columns, object[][] Rows);
+    private sealed record SeedTable(string Name, (string Column, string Type)[] Columns, object?[][] Rows);
 
     private static readonly SeedTable[] SeedTables =
     [

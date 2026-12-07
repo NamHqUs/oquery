@@ -19,18 +19,18 @@ public abstract class TestBase(DbTarget target)
     {
         try
         {
-            Connection = target.Open("unit-test");
+            Connection = Target.Open("unit-test");
         }
         catch (Exception exception)
         {
-            Assert.Ignore($"{target.Name} database is not reachable: {exception.Message}");
+            Assert.Ignore($"{Target.Name} database is not reachable: {exception.Message}");
         }
 
         var entities = LoadEntities()
-            .Select(entity => target.UsesSchemas ? entity : entity with { DbSchema = null })
+            .Select(entity => Target.UsesSchemas ? entity : entity with { DbSchema = null })
             .ToList();
 
-        _sqlDialect = target.CreateDialect();
+        _sqlDialect = Target.CreateDialect();
         IMetadataProvider metaProvider = new MetadataProvider(entities);
         _functionProvider = new FunctionProvider(_sqlDialect);
         _db = new OQueryEngine(Connection, metaProvider, _functionProvider, _sqlDialect);

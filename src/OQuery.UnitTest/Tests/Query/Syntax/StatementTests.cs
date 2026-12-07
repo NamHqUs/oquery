@@ -104,7 +104,7 @@ internal sealed class QueryDefinitionTests
               take 10
             """);
 
-        Assert.That(definition.Projections.Select(field => field.ToText()),
+        Assert.That(definition.Projections!.Select(field => field.ToText()),
             Is.EqualTo([
             "Diagnosis.Name Diagnosis",
             "Diagnosis.Category DiagnosisCategory",
@@ -123,7 +123,7 @@ internal sealed class QueryDefinitionTests
             """);
 
         Assert.That(definition.Entity, Is.EqualTo("Products"));
-        Assert.That(definition.Projections.Select(field => field.ToText()),
+        Assert.That(definition.Projections!.Select(field => field.ToText()),
             Is.EqualTo(["Name", "CountIf(Id > 1 And Items.Any(Id > 0))"]));
     }
 
@@ -141,10 +141,10 @@ internal sealed class QueryDefinitionTests
                 COUNT(Id) | LabCount
             """);
 
-        Assert.That(definition.Sorts.Select(sort => sort.Field.ToText()),
+        Assert.That(definition.Sorts!.Select(sort => sort.Field.ToText()),
             Is.EqualTo(["VisitCount", "Diagnosis.Name"]));
         Assert.That(definition.Joins!.Single().RefContext, Is.EqualTo("VisitLabs"));
-        Assert.That(definition.Contexts!["VisitLabs"].Projections.Select(field => field.ToText()),
+        Assert.That(definition.Contexts!["VisitLabs"].Projections!.Select(field => field.ToText()),
             Is.EqualTo(["VisitId VisitId", "COUNT(Id) LabCount"]));
     }
 
@@ -161,7 +161,7 @@ internal sealed class QueryDefinitionTests
         Assert.That(definition.Entity, Is.EqualTo("User"));
         Assert.That(definition.Contexts, Does.ContainKey("UserContext1"));
         Assert.That(definition.Joins!.Single().RefContext, Is.EqualTo("UserContext1"));
-        Assert.That(definition.Projections.Select(field => field.ToText()),
+        Assert.That(definition.Projections!.Select(field => field.ToText()),
             Is.EqualTo(["Id", "Name", "ManagerId"]));
     }
 

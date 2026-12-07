@@ -1,5 +1,7 @@
 CREATE TABLE dbo.[User] (
     [Id] INTEGER IDENTITY(1,1) PRIMARY KEY,
+    [ManagerId] INTEGER,
+    [SchoolId] INTEGER,
     [Name] NVARCHAR(255),
     [Age] INTEGER,
     [Birthday] DATETIME,
