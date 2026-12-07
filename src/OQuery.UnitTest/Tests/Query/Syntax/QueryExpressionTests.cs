@@ -119,6 +119,23 @@ public sealed class QueryExpressionTests : QueryTestBase
     }
 
     [Test]
+    public void SelectStagesSurviveJsonRoundTrip()
+    {
+        var query = QueryDefinitionOQueryParser.Parse("""
+            Sellers: Id SellerId
+              Where SellerId > <1>
+              Select SellerId
+              Where SellerId < <9>
+              Take 3
+            """);
+
+        var json = JsonSerializer.Serialize(query, QueryDefinitionJsonParser.CreateSerializerOptions());
+        var roundTripped = QueryDefinitionJsonParser.Parse(json);
+
+        Assert.That(roundTripped.ToText(), Is.EqualTo(query.ToText()));
+    }
+
+    [Test]
     public void ProjectionSerializationPreservesOriginalStructureAndNamingPolicy()
     {
         var projection = new ProjectionDefinition(new FieldDefinition("Name"), "ProductName");

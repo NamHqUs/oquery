@@ -125,23 +125,7 @@ public static class QueryDefinitionJsonParser
         JsonElement root,
         IReadOnlySet<string>? inheritedContexts = null)
     {
-        var projectionElement = TryGetProperty(root, "projection", out var projection)
-            || TryGetProperty(root, "projections", out projection)
-            ? projection
-            : (JsonElement?)null;
-        List<ProjectionDefinition> projections = [];
-        if (projectionElement is { } projectionValue)
-        {
-            if (projectionValue.ValueKind != JsonValueKind.Array)
-                throw new JsonException("The projection value must be an array.");
-
-            projections = projectionValue.EnumerateArray()
-                .Select(field => JsonSerializer.Deserialize<ProjectionDefinition>(
-                    field.GetRawText(),
-                    QueryDefinitionJsonParser.CreateSerializerOptions())
-                    ?? throw new JsonException("A projection field cannot be null."))
-                .ToList();
-        }
+        var projections = ReadProjections(root);
 
         var result = new QueryStatement(
             Required(
@@ -149,19 +133,13 @@ public static class QueryDefinitionJsonParser
                 "The entity value cannot be null."))
         {
             Projections = projections,
-            Filter = TryGetProperty(root, "filter", out var filter)
-                ? filter.ValueKind == JsonValueKind.String
-                    ? ConditionDefinitionParser.Parse(filter.GetString() ?? string.Empty)
-                    : JsonSerializer.Deserialize<ConditionDefinition>(
-                        filter,
-                        QueryDefinitionJsonParser.CreateSerializerOptions())
-                : null,
-            Sorts = TryGetProperty(root, "sorts", out var sorts) && sorts.ValueKind != JsonValueKind.Null
-                ? sorts.EnumerateArray().Select(ParseSort).ToList()
-                : [],
+            Filter = ReadFilter(root),
+            Sorts = ReadSorts(root),
+            IsDistinct = ReadBool(root, "isDistinct"),
             Take = ReadInt(root, "take"),
             Skip = ReadInt(root, "skip"),
-            Joins = []
+            Joins = [],
+            Stages = ReadStages(root),
         };
         var availableContexts = inheritedContexts is null
             ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -210,6 +188,60 @@ public static class QueryDefinitionJsonParser
         ValidateContextReferences(result, availableContexts);
         return result;
     }
+
+    private static List<ProjectionDefinition> ReadProjections(JsonElement element)
+    {
+        var projectionElement = TryGetProperty(element, "projection", out var projection)
+            || TryGetProperty(element, "projections", out projection)
+            ? projection
+            : (JsonElement?)null;
+        if (projectionElement is not { } projectionValue)
+            return [];
+        if (projectionValue.ValueKind != JsonValueKind.Array)
+            throw new JsonException("The projection value must be an array.");
+
+        return projectionValue.EnumerateArray()
+            .Select(field => JsonSerializer.Deserialize<ProjectionDefinition>(
+                field.GetRawText(),
+                QueryDefinitionJsonParser.CreateSerializerOptions())
+                ?? throw new JsonException("A projection field cannot be null."))
+            .ToList();
+    }
+
+    private static ConditionDefinition? ReadFilter(JsonElement element)
+        => TryGetProperty(element, "filter", out var filter)
+            ? filter.ValueKind == JsonValueKind.String
+                ? ConditionDefinitionParser.Parse(filter.GetString() ?? string.Empty)
+                : JsonSerializer.Deserialize<ConditionDefinition>(
+                    filter,
+                    QueryDefinitionJsonParser.CreateSerializerOptions())
+            : null;
+
+    private static List<SortDefinition> ReadSorts(JsonElement element)
+        => TryGetProperty(element, "sorts", out var sorts) && sorts.ValueKind != JsonValueKind.Null
+            ? sorts.EnumerateArray().Select(ParseSort).ToList()
+            : [];
+
+    private static bool ReadBool(JsonElement element, string name)
+        => TryGetProperty(element, name, out var value) && value.ValueKind == JsonValueKind.True;
+
+    private static List<QueryStageStatement>? ReadStages(JsonElement root)
+    {
+        if (!TryGetProperty(root, "stages", out var stages) || stages.ValueKind != JsonValueKind.Array)
+            return null;
+        return stages.EnumerateArray().Select(ParseStage).ToList();
+    }
+
+    private static QueryStageStatement ParseStage(JsonElement element)
+        => new()
+        {
+            Projections = ReadProjections(element),
+            Filter = ReadFilter(element),
+            Sorts = ReadSorts(element),
+            IsDistinct = ReadBool(element, "isDistinct"),
+            Take = ReadInt(element, "take"),
+            Skip = ReadInt(element, "skip"),
+        };
 
     private static string GetContextName(JsonElement context)
     {

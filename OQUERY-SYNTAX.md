@@ -64,7 +64,8 @@ ProductSales is OrderItems:
     SUM(Quantity * UnitPrice) TotalRevenue
 ```
 
-An entity-only query selects the metadata fields:
+An entity-only query has no projection, so it selects all fields of its source
+(select-all, as described in [OQUERY-ENGINE.md](./OQUERY-ENGINE.md)):
 
 ```text
 Products
@@ -155,9 +156,12 @@ for readable saved queries.
 
 ### Join placement
 
-When a query has joins, write them directly under the header, followed by an
-explicit `Select` line that starts the projection. `Where`, `Order`, `Skip`, and `Take` follow the projection, so
-`Where` can filter on projection aliases.
+When a query has joins, write them directly under the header. If the header has
+no projection, the query selects all fields of its source and no `Select` line
+is needed. If the header has a projection, or you want to project joined
+fields, write an explicit `Select` line after the joins. `Where`, `Order`,
+`Skip`, and `Take` may appear after the joins or the projection, in any order,
+and `Where` can filter on projection aliases.
 
 ```text
 DiagnosisBurden is Visits:
@@ -197,8 +201,20 @@ Visits:
 ```
 
 A query without joins keeps the header projection form, such as
-`Employees: Id, Name`. A query with joins must have an explicit `Select` line. A join placed after a
-header projection without `Select` is rejected.
+`Employees: Id, Name`. A query with joins and a header projection must have an
+explicit `Select` line. A join placed after a header projection without `Select`
+is rejected.
+
+Shape of a query with joins and no projection:
+
+```text
+Sellers:
+  Join Orders On Id = Orders.SellerId
+  Where Id > <1>
+  OrderBy Name DESC
+  Skip 10
+  Take 20
+```
 
 
 A query may have several `Where` clauses. Each clause is one condition, and all
@@ -285,6 +301,43 @@ Rules:
 - `Skip` and `Take` select the rows before the delete, as in a `Select` query.
 
 Engine API: `OQueryEngine.Delete(text, confirm)` and `Delete(DeleteStatement, confirm)`, and the fluent `query.Delete(cascade, confirm)`. Each returns a `DeletePlan`.
+
+### Select stages
+
+A block can have several `Select` lines. Each `Select` starts a new stage. A
+stage reads the output of the stage before it, so the aliases of one stage are
+the columns the next stage can use:
+
+```text
+Sellers:
+  Select Id SellerId, Name SellerName
+  Where SellerId > <1>
+  Select SellerId, SellerName
+  Where SellerName = <Ann>
+  OrderBy SellerName ASC
+  Take 10
+```
+
+- The first stage is the header projection or the first `Select` line.
+- `Where`, `OrderBy`, `Skip`, and `Take` belong to the stage they follow, and
+  can use that stage's aliases.
+- A later stage can use aggregates, `*`, and aliases from the stage before it.
+- Only the first stage can have `Join` clauses.
+- `Update` and `Delete` apply to the final stage only.
+- A name that the previous stage does not produce is an error.
+
+How the engine runs a stage boundary:
+
+- **One SELECT** when the earlier stage keeps every row and both stages are
+  plain field lists (no functions, no wildcards). The later stage's names are
+  replaced by the earlier definitions, and the filters combine with `AND`. The
+  earlier stage cannot have `Take`, `Skip`, `Distinct`, or `OrderBy`.
+- **Named context** otherwise. The earlier stage becomes a context
+  (`Sellers_Stage1`), and the later stage reads from it. This is required when the
+  earlier stage limits rows, or when either stage uses functions, aggregates, or
+  wildcards.
+
+Both paths give the same rows. The engine picks the path, so you do not write it.
 
 ## 4. Fields and relationships
 

@@ -72,16 +72,19 @@ public static class QueryDefinitionOQueryParser
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        var blocks = ReadBlocks(text);
-        if (blocks.Count == 0)
+        var groups = GroupStages(ReadBlocks(text));
+        if (groups.Count == 0)
             throw new FormatException("An OQuery definition requires at least one query.");
 
         var queries = new Dictionary<string, QueryStatement>(StringComparer.OrdinalIgnoreCase);
         var writes = new Dictionary<string, WriteClauses>(StringComparer.OrdinalIgnoreCase);
-        foreach (var block in blocks)
+        foreach (var group in groups)
         {
-            queries.Add(block.Name, ParseBlock(block, out var update, out var delete));
-            writes.Add(block.Name, new WriteClauses(update, delete));
+            var name = group[0].Name;
+            if (queries.ContainsKey(name))
+                throw new FormatException($"The query context [{name}] is defined more than once.");
+            queries.Add(name, BuildStatement(group, out var write));
+            writes.Add(name, write);
         }
         var referencedContexts = queries
             .SelectMany(pair => (pair.Value.Joins ?? [])
@@ -91,22 +94,19 @@ public static class QueryDefinitionOQueryParser
                     StringComparison.OrdinalIgnoreCase)))
             .Select(relation => relation.RefContext)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var rootBlock = blocks.FirstOrDefault(block => !referencedContexts.Contains(block.Name))
+        var rootName = groups.Select(group => group[0].Name)
+            .FirstOrDefault(name => !referencedContexts.Contains(name))
             ?? throw new FormatException("need entiry point");
-        var root = queries[rootBlock.Name];
+        var root = queries[rootName];
         var contexts = root.Contexts
             ?? throw new FormatException("The root OQuery definition cannot have null contexts.");
 
-        foreach (var block in blocks)
-        {
-            if (ReferenceEquals(block, rootBlock))
-                continue;
-            if (!contexts.TryAdd(block.Name, queries[block.Name]))
-                throw new FormatException($"The query context [{block.Name}] is defined more than once.");
-        }
+        foreach (var (name, statement) in queries)
+            if (!string.Equals(name, rootName, StringComparison.OrdinalIgnoreCase))
+                contexts.Add(name, statement);
 
-        AddImplicitRecursiveContext(root, rootBlock.Name);
-        return (root, writes[rootBlock.Name]);
+        AddImplicitRecursiveContext(root, rootName);
+        return (root, writes[rootName]);
     }
 
     private static (QueryStatement Statement, WriteClauses Writes) ParseContext(string text, string contextName)
@@ -114,68 +114,55 @@ public static class QueryDefinitionOQueryParser
         ArgumentNullException.ThrowIfNull(text);
         ArgumentException.ThrowIfNullOrWhiteSpace(contextName);
 
-        var blocks = ReadBlocks(text, ignoreInvalidHeaders: true);
-        var blocksByName = blocks.ToDictionary(
-            block => block.Name,
+        var groups = GroupStages(ReadBlocks(text, ignoreInvalidHeaders: true));
+        var groupsByName = groups.ToDictionary(
+            group => group[0].Name,
             StringComparer.OrdinalIgnoreCase);
-        if (!blocksByName.TryGetValue(contextName, out var selectedBlock))
+        if (!groupsByName.TryGetValue(contextName, out var selectedGroup))
             throw new KeyNotFoundException($"The OQuery context [{contextName}] was not found.");
 
         var dependencies = new Dictionary<string, QueryStatementBase>(
             StringComparer.OrdinalIgnoreCase);
         var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        AddDependencies(selectedBlock);
-        var selected = ParseBlock(selectedBlock, out var selectedUpdate, out var selectedDelete);
-        var result = new QueryStatement(selected.Entity)
-        {
-            Projections = selected.Projections,
-            Filter = selected.Filter,
-            Sorts = selected.Sorts,
-            IsDistinct = selected.IsDistinct,
-            Take = selected.Take,
-            Skip = selected.Skip,
-            Joins = selected.Joins,
-            Contexts = dependencies
-        };
-        AddImplicitRecursiveContext(result, selectedBlock.Name);
-        return (result, new WriteClauses(selectedUpdate, selectedDelete));
+        AddDependencies(selectedGroup);
+        var result = BuildStatement(selectedGroup, out var selectedWrites) with { Contexts = dependencies };
+        AddImplicitRecursiveContext(result, selectedGroup[0].Name);
+        return (result, selectedWrites);
 
-        void AddDependencies(QueryBlock block)
+        void AddDependencies(List<QueryBlock> group)
         {
-            if (block.Clauses.Any(clause => clause.Name == "join"))
+            var header = group[0];
+            foreach (var clause in group.SelectMany(block => block.Clauses).Where(clause => clause.Name == "join"))
             {
-                foreach (var clause in block.Clauses.Where(clause => clause.Name == "join"))
-                {
-                    var relation = ParseJoin(clause.Value);
-                    if (blocksByName.TryGetValue(relation.RefContext, out var relationBlock)
-                        && IsNamedContext(relationBlock)
-                        && !string.Equals(
-                            relationBlock.Name,
-                            block.Name,
-                            StringComparison.OrdinalIgnoreCase))
-                        AddDependency(relationBlock);
-                }
+                var relation = ParseJoin(clause.Value);
+                if (groupsByName.TryGetValue(relation.RefContext, out var relationGroup)
+                    && IsNamedContext(relationGroup)
+                    && !string.Equals(relationGroup[0].Name, header.Name, StringComparison.OrdinalIgnoreCase))
+                    AddDependency(relationGroup);
             }
 
-            if (blocksByName.TryGetValue(block.Entity, out var sourceBlock)
-                && IsNamedContext(sourceBlock))
-                AddDependency(sourceBlock);
+            // A source that shares the header's name is the physical entity, not a dependency on the header.
+            if (groupsByName.TryGetValue(header.Entity, out var sourceGroup)
+                && IsNamedContext(sourceGroup)
+                && !string.Equals(sourceGroup[0].Name, header.Name, StringComparison.OrdinalIgnoreCase))
+                AddDependency(sourceGroup);
         }
 
-        void AddDependency(QueryBlock block)
+        void AddDependency(List<QueryBlock> group)
         {
-            if (dependencies.ContainsKey(block.Name))
+            var name = group[0].Name;
+            if (dependencies.ContainsKey(name))
                 return;
-            if (!visiting.Add(block.Name))
+            if (!visiting.Add(name))
                 throw new FormatException("need entiry point");
-            var definition = ParseBlock(block, out _, out _);
-            AddDependencies(block);
-            dependencies.Add(block.Name, definition);
-            visiting.Remove(block.Name);
+            var definition = BuildStatement(group, out _);
+            AddDependencies(group);
+            dependencies.Add(name, definition);
+            visiting.Remove(name);
         }
 
-        static bool IsNamedContext(QueryBlock block)
-            => !string.Equals(block.Name, block.Entity, StringComparison.OrdinalIgnoreCase);
+        static bool IsNamedContext(List<QueryBlock> group)
+            => !string.Equals(group[0].Name, group[0].Entity, StringComparison.OrdinalIgnoreCase);
     }
 
 
@@ -189,24 +176,16 @@ public static class QueryDefinitionOQueryParser
     public static string Write(QueryStatement definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-
-        var lines = new List<string>();
-        var rootName = definition.Contexts?.ContainsKey(definition.Entity) == true
-            ? GetUniqueRootName(definition.Contexts)
-            : definition.Entity;
-        WriteBlock(lines, rootName, definition.Entity, definition, string.Empty);
-        foreach (var (name, context) in definition.Contexts ?? [])
-            WriteBlock(lines, name, GetSourceEntity(context, name), context, string.Empty);
-        return string.Join(Environment.NewLine, lines);
+        return definition.ToText();
     }
 
     private static QueryStatement ParseBlock(QueryBlock block, out Dictionary<string, object?>? updates, out DeleteClause? delete)
     {
         updates = null;
         delete = null;
-        if (!block.HasSelect && block.Clauses.Any(clause => clause.Name == "join"))
+        if (!block.HasSelect && !string.IsNullOrEmpty(block.Projection) && block.Clauses.Any(clause => clause.Name == "join"))
             throw new FormatException(
-                $"[{block.Name}] has Join clauses, so its projection must start with an explicit Select clause.");
+                $"[{block.Name}] has Join clauses and a header projection, so its projection must start with an explicit Select clause.");
 
         var whereFilters = new List<ConditionDefinition>();
         var sorts = new List<SortDefinition>();
@@ -223,8 +202,6 @@ public static class QueryDefinitionOQueryParser
                     if (QueryDefinitionJsonParser.ParseFilter(value) is { } whereFilter)
                         whereFilters.Add(whereFilter);
                     break;
-                case "sort":
-                case "order":
                 case "orderby":
                     sorts = QueryDefinitionJsonParser.ParseSorts(value);
                     break;
@@ -349,7 +326,7 @@ public static class QueryDefinitionOQueryParser
             var clauseAfterAlias = System.Text.RegularExpressions.Regex.Match(
                 projection.Trim(),
                 "^(?<field>.+?)\\s*\\|\\s*(?<alias>[A-Za-z_][A-Za-z0-9_]*)\\s+" +
-                "(?<clause>where|order|orderby|skip|take|join)\\s*$",
+                "(?<clause>where|orderby|skip|take|join)\\s*$",
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             if (!clauseAfterAlias.Success)
                 continue;
@@ -410,13 +387,92 @@ public static class QueryDefinitionOQueryParser
             JoinType: joinType);
     }
 
+    // A later stage may use only names the previous stage produces. A wildcard or an empty projection in the previous stage
+    // produces unknown names, so the check is skipped for it.
+    private static void ValidateStageNames(string consumerName, QueryStatement previous, QueryStatement next)
+    {
+        var projections = previous.Projections ?? [];
+        if (projections.Count == 0 || projections.Any(projection => projection.ToText().EndsWith('*')))
+            return;
+
+        var produced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var projection in projections)
+            if (projection.Alias is not null)
+                produced.Add(projection.Alias);
+            else if (projection.Field is FieldDefinition field)
+                produced.Add(field.FieldName);
+
+        foreach (var projection in next.Projections ?? [])
+        {
+            if (projection.Field is not FieldDefinition field)
+                continue;
+            if (!produced.Contains(field.FieldName) || field.FieldName.Contains('.'))
+                throw new FormatException(
+                    $"[{consumerName}] uses [{field.FieldName}], which the previous Select stage does not produce.");
+        }
+    }
+
+    // Groups each header with the Select stages written after it. A stage block always follows its header directly.
+    private static List<List<QueryBlock>> GroupStages(List<QueryBlock> blocks)
+    {
+        var groups = new List<List<QueryBlock>>();
+        foreach (var block in blocks)
+        {
+            if (block.IsStage && groups.Count > 0)
+                groups[^1].Add(block);
+            else
+                groups.Add([block]);
+        }
+        return groups;
+    }
+
+    // The first stage is the statement itself. Each later stage reads the stage before it and is stored in Stages.
+    private static QueryStatement BuildStatement(List<QueryBlock> group, out WriteClauses writes)
+    {
+        var name = group[0].Name;
+        var first = ParseBlock(group[0], out var update, out var delete);
+        var last = group.Count - 1;
+        if (last > 0 && (update is not null || delete is not null))
+            throw new FormatException($"[{name}] has Update or Delete in a Select stage that is not the last. Write clauses apply to the final stage only.");
+
+        var stages = new List<QueryStageStatement>();
+        var previous = first;
+        for (var index = 1; index <= last; index++)
+        {
+            var block = group[index];
+            if (block.Clauses.Any(clause => clause.Name == "join"))
+                throw new FormatException($"[{name}] has Join clauses in a later Select stage. Joins are allowed only in the first stage.");
+
+            var stage = ParseBlock(block, out var stageUpdate, out var stageDelete);
+            if (index < last && (stageUpdate is not null || stageDelete is not null))
+                throw new FormatException($"[{name}] has Update or Delete in a Select stage that is not the last. Write clauses apply to the final stage only.");
+
+            ValidateStageNames(name, previous, stage);
+            stages.Add(new QueryStageStatement
+            {
+                Projections = stage.Projections,
+                Filter = stage.Filter,
+                Sorts = stage.Sorts,
+                IsDistinct = stage.IsDistinct,
+                Take = stage.Take,
+                Skip = stage.Skip,
+            });
+            previous = stage;
+            update = stageUpdate;
+            delete = stageDelete;
+        }
+
+        writes = new WriteClauses(update, delete);
+        return stages.Count == 0 ? first : first with { Stages = stages };
+    }
+
     private static List<QueryBlock> ReadBlocks(string text, bool ignoreInvalidHeaders = false)
     {
         var blocks = new List<QueryBlock>();
         QueryBlock? current = null;
         foreach (var rawLine in text.Split(["\r\n", "\n"], StringSplitOptions.None).SelectMany(ExpandInlineClauses))
         {
-            var line = StripComment(rawLine).Trim();
+            var line = NormalizeOrderBy(StripComment(rawLine).Trim());
             if (line.Length == 0 || line.StartsWith('#'))
                 continue;
 
@@ -493,8 +549,10 @@ public static class QueryDefinitionOQueryParser
             if (string.Equals(keyword, "select", StringComparison.OrdinalIgnoreCase))
             {
                 if (current.HasSelect || !string.IsNullOrEmpty(current.Projection))
-                    throw new FormatException(
-                        $"[{current.Name}] has more than one projection. Use a single Select clause.");
+                {
+                    current = new QueryBlock(current.Name, string.Empty, string.Empty) { IsStage = true };
+                    blocks.Add(current);
+                }
                 current.HasSelect = true;
                 current.Projection = value;
                 current.InProjection = true;
@@ -560,7 +618,7 @@ public static class QueryDefinitionOQueryParser
     }
 
     private static readonly System.Text.RegularExpressions.Regex InlineClauseStart = new(
-        @"\G(?:where|skip|take|orderby|order|(?:left|inner|right|full)\s+join|join|delete|update)(?=\s|$)",
+        @"\G(?:where|skip|take|orderby|order\s+by|(?:left|inner|right|full)\s+join|join|delete|update)(?=\s|$)",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     // A join is one line by default. A join that continues onto another line (an On line or an
@@ -753,152 +811,36 @@ public static class QueryDefinitionOQueryParser
         };
     }
 
-    // Packs projections into lines no wider than ProjectionLineWidth. An item with StartsLine begins a new line, and a line that breaks keeps its trailing ", ".
-    // The first line starts with firstLinePrefix and later lines with continuationIndent. A projection wider than the limit still gets a line of its own.
-    private const int ProjectionLineWidth = 120;
-
-    private sealed record ProjectionItem(string Text, bool StartsLine);
-
-    // A custom field (computed, constant, or aliased) gets a line of its own, and so does the first field of another relation.
-    private static List<ProjectionItem> LayoutProjections(IReadOnlyList<ProjectionDefinition> projections)
-    {
-        var items = new List<ProjectionItem>(projections.Count);
-        string? previousRelation = null;
-        for (var index = 0; index < projections.Count; index++)
-        {
-            var relation = RelationOf(projections[index]);
-            var startsLine = index > 0 && (relation is null || previousRelation is null || relation != previousRelation);
-            items.Add(new ProjectionItem(projections[index].ToText(), startsLine));
-            previousRelation = relation;
-        }
-        return items;
-    }
-
-    // The relation a plain field belongs to: "Items" for Items.Quantity and "" for a root field. Custom fields have none.
-    private static string? RelationOf(ProjectionDefinition projection)
-    {
-        if (projection.Alias is not null || projection.Field is not FieldDefinition field)
-            return null;
-        var dot = field.FieldName.LastIndexOf('.');
-        return dot < 0 ? string.Empty : field.FieldName[..dot];
-    }
-
-    private static List<string> WrapProjections(string firstLinePrefix, IReadOnlyList<ProjectionItem> items, string continuationIndent)
-    {
-        var lines = new List<string>();
-        var current = firstLinePrefix;
-        var lineHasProjection = false;
-        for (var index = 0; index < items.Count; index++)
-        {
-            var item = index == items.Count - 1 ? items[index].Text : items[index].Text + ",";
-            if (!lineHasProjection)
-                current += item;
-            else if (!items[index].StartsLine && current.Length + 2 + item.Length <= ProjectionLineWidth)
-                current += " " + item;
-            else
-            {
-                lines.Add(current + " ");
-                current = continuationIndent + item;
-            }
-            lineHasProjection = true;
-        }
-        lines.Add(current);
-        return lines;
-    }
-
-    private static void WriteBlock(
-        List<string> lines,
-        string name,
-        string entity,
-        QueryStatementBase definition,
-        string indent)
-    {
-        var header = string.Equals(name, entity, StringComparison.OrdinalIgnoreCase)
-            ? FormatIdentifier(name)
-            : $"{FormatIdentifier(name)} is {FormatIdentifier(entity)}";
-        var projections = LayoutProjections(definition.Projections ?? []);
-        var projectionPrefix = definition.IsDistinct ? "distinct " : string.Empty;
-        var continuationIndent = $"{indent}    ";
-        var joins = definition.Joins ?? [];
-        if (joins.Count > 0)
-        {
-            lines.Add($"{indent}{header}:");
-            foreach (var relation in joins)
-                lines.Add($"{indent}  {FormatJoin(relation)}");
-            if (projections.Count > 0)
-                lines.AddRange(WrapProjections($"{indent}  Select {projectionPrefix}", projections, continuationIndent));
-        }
-        else
-        {
-            lines.AddRange(WrapProjections($"{indent}{header}: {projectionPrefix}", projections, continuationIndent));
-        }
-        if (definition.Filter is not null)
-            lines.Add($"{indent}  Where {definition.Filter.ToText().Replace(" <NULL>", string.Empty, StringComparison.Ordinal)}");
-        if (definition.Sorts is { Count: > 0 })
-            lines.Add($"{indent}  Order {string.Join(", ", definition.Sorts.Select(FormatSort))}");
-        var skip = definition.Skip;
-        if (skip is not null && skip > 0)
-            lines.Add($"{indent}  Skip {skip}");
-        if (definition.Take is not null)
-            lines.Add($"{indent}  Take {definition.Take}");
-    }
-
-    private static string FormatJoin(JoinDefinition relation)
-    {
-        var joinType = relation.JoinType?.ToString() ?? nameof(QueryJoinType.Left);
-        var join = $"{joinType} Join {FormatIdentifier(relation.RefContext)}";
-        if (!string.IsNullOrWhiteSpace(relation.Alias))
-            join += $" {relation.Alias}";
-        if (relation.Condition is not null)
-            join += $" On {relation.Condition.ToText()}";
-        return join;
-    }
-
-    private static string GetSourceEntity(QueryStatementBase definition, string name)
-        => definition.Entity;
-
     private static bool IsBareWriteClause(string keyword)
         => string.Equals(keyword, "update", StringComparison.OrdinalIgnoreCase)
             || string.Equals(keyword, "delete", StringComparison.OrdinalIgnoreCase);
 
+    // "Order By" is the same clause as "OrderBy"; it is rewritten at the start of a line so the keyword lookup sees one word.
+    private static string NormalizeOrderBy(string line)
+        => System.Text.RegularExpressions.Regex.Replace(
+            line,
+            @"^order\s+by(?=\s|$)",
+            "OrderBy",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     private static bool IsClauseLine(string line)
         => System.Text.RegularExpressions.Regex.IsMatch(
             line,
-            "^(where|select|order|orderby|skip|take|join|update|delete)(?:\\s|$)|" +
+            "^(where|select|orderby|skip|take|join|update|delete)(?:\\s|$)|" +
             "^(left|inner|right|full)\\s+join\\b",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
-    private static string FormatIdentifier(string value)
-        => System.Text.RegularExpressions.Regex.IsMatch(
-            value,
-            "^[A-Za-z_][A-Za-z0-9_]*$",
-            System.Text.RegularExpressions.RegexOptions.CultureInvariant)
-            ? value
-            : $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
-
-    private static string GetUniqueRootName(
-        IReadOnlyDictionary<string, QueryStatementBase> contexts)
-    {
-        const string baseName = "Query";
-        var name = baseName;
-        var suffix = 1;
-        while (contexts.ContainsKey(name))
-            name = $"{baseName}{suffix++}";
-        return name;
-    }
-
-    private static string FormatSort(SortDefinition sort)
-        => $"{sort.Field.ToText()} {(sort.Direction == QuerySortDirection.Descending ? "DESC" : "ASC")}";
-
     private sealed class QueryBlock(string name, string entity, string projection)
     {
-        public string Name { get; } = name;
-        public string Entity { get; } = entity;
+        public string Name { get; set; } = name;
+        public string Entity { get; set; } = entity;
         public string Projection { get; set; } = projection;
         public bool InProjection { get; set; } = projection.Length > 0;
         public bool HasSelect { get; set; }
         public bool JoinOpen { get; set; }
         public bool JoinMultiLine { get; set; }
+        // A later Select stage of the header above it; it reads the previous stage.
+        public bool IsStage { get; init; }
         public List<QueryClause> Clauses { get; } = [];
     }
 

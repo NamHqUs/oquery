@@ -513,6 +513,30 @@ internal class QueryDefinitionOQueryParserTest : QueryTestBase
     }
 
     [Test]
+    public void ParseWhereAcceptsArithmeticLeftSide()
+    {
+        var query = QueryDefinitionOQueryParser.Parse("""
+            User: Id
+              Where c + b*2 > 1
+            """);
+
+        var condition = (ConditionStatementDefinition)query.Filter!.Filters.Single();
+        Assert.That(condition.Left, Is.Not.InstanceOf<FieldDefinition>());
+    }
+
+    [Test]
+    public void ParseWhereAcceptsParenthesizedArithmeticLeftSide()
+    {
+        var query = QueryDefinitionOQueryParser.Parse("""
+            User: Id
+              Where (a + 1) * 2 > 1
+            """);
+
+        var condition = (ConditionStatementDefinition)query.Filter!.Filters.Single();
+        Assert.That(condition.Left, Is.Not.InstanceOf<FieldDefinition>());
+    }
+
+    [Test]
     public void ParseCombinesConditionsWithExplicitAndOrInOneWhere()
     {
         var query = QueryDefinitionOQueryParser.Parse("""
@@ -530,6 +554,125 @@ internal class QueryDefinitionOQueryParserTest : QueryTestBase
         Assert.That(
             () => QueryDefinitionOQueryParser.Parse(text),
             Throws.TypeOf<FormatException>().With.Message.Contains(expectedMessage));
+    }
+
+    [Test]
+    public void ParseAllowsJoinWithoutProjectionAsSelectAll()
+    {
+        var query = QueryDefinitionOQueryParser.Parse("""
+            Sellers:
+              Join Orders On Id = Orders.SellerId
+              Where Id > <1>
+              OrderBy Name DESC
+              Skip 10
+              Take 20
+            """);
+
+        Assert.That(query.Joins, Has.Count.EqualTo(1));
+        Assert.That(query.Projections, Is.Empty);
+        Assert.That(query.Filter, Is.Not.Null);
+        Assert.That(query.Sorts, Has.Count.EqualTo(1));
+        Assert.That(query.Skip, Is.EqualTo(10));
+        Assert.That(query.Take, Is.EqualTo(20));
+    }
+
+    [Test]
+    public void ParseAcceptsOptionalClausesInAnyOrderAfterSelect()
+    {
+        var query = QueryDefinitionOQueryParser.Parse("""
+            Sellers:
+              Take 5
+              Where Id > <1>
+              Select Id, Name
+              Skip 2
+            """);
+
+        Assert.That(query.Projections, Has.Count.EqualTo(2));
+        Assert.That(query.Filter, Is.Not.Null);
+        Assert.That(query.Skip, Is.EqualTo(2));
+        Assert.That(query.Take, Is.EqualTo(5));
+    }
+
+    [Test]
+    public void ParseKeepsSelectStagesWhenEarlierStageLimitsRows()
+    {
+        var query = QueryDefinitionOQueryParser.Parse("""
+            Sellers:
+              Select Id SellerId, Name SellerName
+              Where SellerId > <1>
+              Take 5
+              Select SellerId, SellerName
+              Where SellerName = <Ann>
+              Take 10
+            """);
+
+        Assert.That(query.Entity, Is.EqualTo("Sellers"));
+        Assert.That(query.Take, Is.EqualTo(5));
+        Assert.That(query.Projections, Has.Count.EqualTo(2));
+        Assert.That(query.Stages, Has.Count.EqualTo(1));
+        var stage = query.Stages![0];
+        Assert.That(stage.Take, Is.EqualTo(10));
+        Assert.That(stage.Projections, Has.Count.EqualTo(2));
+        Assert.That(stage.Filter, Is.Not.Null);
+    }
+
+    [Test]
+    public void ParseKeepsPlainSelectStagesAsStagesOfOneStatement()
+    {
+        var query = QueryDefinitionOQueryParser.Parse("""
+            Sellers:
+              Select Id SellerId, Name SellerName
+              Where SellerId > <1>
+              Select SellerId, SellerName
+              Where SellerName = <Ann>
+            """);
+
+        Assert.That(query.Entity, Is.EqualTo("Sellers"));
+        Assert.That(query.Contexts, Is.Empty);
+        Assert.That(query.Filter!.Filters, Has.Count.EqualTo(1));
+        Assert.That(query.Stages, Has.Count.EqualTo(1));
+        Assert.That(query.Stages![0].Projections, Has.Count.EqualTo(2));
+        Assert.That(query.Stages[0].Filter, Is.Not.Null);
+    }
+
+    [Test]
+    public void ParseRejectsJoinInLaterSelectStage()
+    {
+        Assert.That(
+            () => QueryDefinitionOQueryParser.Parse("""
+                Sellers:
+                  Select Id
+                  Select Id
+                  Join Orders On Id = Orders.SellerId
+                  Select Id
+                """),
+            Throws.TypeOf<FormatException>().With.Message.Contains("later Select stage"));
+    }
+
+    [Test]
+    public void ParseRejectsUpdateInNonFinalSelectStage()
+    {
+        Assert.That(
+            () => QueryDefinitionOQueryParser.Parse("""
+                Sellers:
+                  Select Id
+                  Where Id = <1>
+                  Update
+                    Name = <x>
+                  Select Id
+                """),
+            Throws.TypeOf<FormatException>().With.Message.Contains("not the last"));
+    }
+
+    [Test]
+    public void ParseTextSelectsStagedHeaderWithoutCyclingThroughItsOwnName()
+    {
+        Assert.That(
+            () => QueryDefinitionOQueryParser.ParseText("""
+                Sellers: *, Members.Count() c
+                  Select *, c + 1 NextC
+                """, "Sellers"),
+            Throws.Nothing);
     }
 
     [Test]

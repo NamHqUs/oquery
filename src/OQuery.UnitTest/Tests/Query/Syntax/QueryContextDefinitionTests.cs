@@ -8,6 +8,144 @@ public sealed class QueryContextDefinitionTests : QueryTestBase
     public QueryContextDefinitionTests(DbTarget target) : base(target) { }
 
     [Test]
+    public void SelectStagesExecuteEachStageOverThePreviousOutput()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                CREATE TABLE Sellers (Id INTEGER PRIMARY KEY, Name TEXT NOT NULL, Score INTEGER NOT NULL);
+                INSERT INTO Sellers (Id, Name, Score) VALUES (1, 'Ann', 20), (2, 'Ben', 5), (3, 'Cara', 30), (4, 'Dan', 15);
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        var metadata = new MetadataProvider(
+        [
+            new Entity(
+                "Sellers",
+                [
+                    new Field("Id", "Id"),
+                    new Field("Name", "Name"),
+                    new Field("Score", "Score"),
+                ])
+        ]);
+        using var db = new OQueryEngine(connection, metadata, new SqliteDialect());
+        var query = QueryDefinitionOQueryParser.Parse("""
+            Sellers:
+              Select Id SellerId, Name SellerName, Score
+              Where Score > <10>
+              Select SellerId, SellerName
+              Where SellerId > <1>
+            """);
+
+        var ids = db.Query(query)
+            .ToList()
+            .Select(record => Convert.ToInt64(record["SellerId"]))
+            .Order()
+            .ToArray();
+
+        Assert.That(ids, Is.EqualTo(new long[] { 3, 4 }));
+    }
+
+    [Test]
+    public void PlainSelectStagesCompileIntoOneSelectWithoutAStageContext()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "CREATE TABLE Sellers (Id INTEGER PRIMARY KEY, Name TEXT NOT NULL, Score INTEGER NOT NULL);";
+            command.ExecuteNonQuery();
+        }
+
+        var metadata = new MetadataProvider(
+        [
+            new Entity(
+                "Sellers",
+                [
+                    new Field("Id", "Id"),
+                    new Field("Name", "Name"),
+                    new Field("Score", "Score"),
+                ])
+        ]);
+        using var db = new OQueryEngine(connection, metadata, new SqliteDialect());
+        var merged = QueryDefinitionOQueryParser.Parse("""
+            Sellers:
+              Select Id SellerId, Name SellerName, Score
+              Where Score > <10>
+              Select SellerId, SellerName
+              Where SellerId > <1>
+            """);
+        var limited = QueryDefinitionOQueryParser.Parse("""
+            Sellers:
+              Select Id SellerId, Name SellerName, Score
+              Where Score > <10>
+              Take 5
+              Select SellerId, SellerName
+            """);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(db.Query(merged).ToSql().CommandText, Does.Not.Contain("Sellers_Stage"));
+            Assert.That(db.Query(limited).ToSql().CommandText, Does.Contain("Sellers_Stage1"));
+        });
+    }
+
+    [Test]
+    public void SelectStageRejectsNameThatPreviousStageDoesNotProduce()
+    {
+        Assert.That(
+            () => QueryDefinitionOQueryParser.Parse("""
+                Sellers:
+                  Select Id SellerId
+                  Select Score
+                """),
+            Throws.TypeOf<FormatException>().With.Message.Contains("Score"));
+    }
+
+    [Test]
+    public void SingleStageWhereOnProjectionAliasExecutes()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                CREATE TABLE Sellers (Id INTEGER PRIMARY KEY, Name TEXT NOT NULL, Score INTEGER NOT NULL);
+                INSERT INTO Sellers (Id, Name, Score) VALUES (1, 'Ann', 20), (2, 'Ben', 5), (3, 'Cara', 30), (4, 'Dan', 15);
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        var metadata = new MetadataProvider(
+        [
+            new Entity(
+                "Sellers",
+                [
+                    new Field("Id", "Id"),
+                    new Field("Name", "Name"),
+                    new Field("Score", "Score"),
+                ])
+        ]);
+        using var db = new OQueryEngine(connection, metadata, new SqliteDialect());
+        var query = QueryDefinitionOQueryParser.Parse("""
+            Sellers:
+              Select Id SellerId, Name
+              Where SellerId > <1>
+            """);
+
+        var ids = db.Query(query)
+            .ToList()
+            .Select(record => Convert.ToInt64(record["SellerId"]))
+            .Order()
+            .ToArray();
+
+        Assert.That(ids, Is.EqualTo(new long[] { 2, 3, 4 }));
+    }
+
+    [Test]
     public void RecursiveWindowAggregateExecutionMatchesNativeSql()
     {
         using var connection = new SqliteConnection("Data Source=:memory:");

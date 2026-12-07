@@ -7,6 +7,62 @@ public sealed class AggregateProjectionTests : QueryTestBase
     public AggregateProjectionTests(DbTarget target) : base(target) { }
 
     [Test]
+    public void ParenthesizedArithmeticWhereFiltersRowsByComputedValue()
+    {
+        var query = QueryDefinitionOQueryParser.Parse("""
+            User: Id, Members.Count() a
+              Where (a + 1) * 2 > <5>
+            """);
+        var expected = _db.Query(QueryDefinitionOQueryParser.Parse("User: Id, Members.Count() a"))
+            .ToList()
+            .Where(row => (Convert.ToInt64(row["a"] ?? 0) + 1) * 2 > 5)
+            .Select(row => Convert.ToInt64(row["Id"]))
+            .Order()
+            .ToList();
+
+        var actual = _db.Query(query)
+            .ToList()
+            .Select(row => Convert.ToInt64(row["Id"]))
+            .Order()
+            .ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(expected, Is.Not.Empty);
+            Assert.That(actual, Is.EqualTo(expected));
+        });
+    }
+
+    [Test]
+    public void StagedAggregateAndExpressionsFilterOnEarlierAliases()
+    {
+        var query = QueryDefinitionOQueryParser.Parse("""
+            User: *, Members.Count() a, a + 1 b
+              Where a + 1 > 1
+              Select *, b + 2 c
+              Where c + b*2 > 1
+            """);
+        var counts = _db.Query(QueryDefinitionOQueryParser.Parse("User: Id, Members.Count() a")).ToList();
+        var expected = counts
+            .Where(row => Convert.ToInt64(row["a"] ?? 0) + 1 > 1)
+            .Select(row => (Id: Convert.ToInt64(row["Id"]), C: Convert.ToInt64(row["a"] ?? 0) + 3))
+            .OrderBy(row => row.Id)
+            .ToList();
+
+        var actual = _db.Query(query)
+            .ToList()
+            .Select(row => (Id: Convert.ToInt64(row["Id"]), C: Convert.ToInt64(row["c"])))
+            .OrderBy(row => row.Id)
+            .ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(expected, Is.Not.Empty);
+            Assert.That(actual, Is.EqualTo(expected));
+        });
+    }
+
+    [Test]
     public void CollectionField_Projection_Sum()
     {
         var query = _db.Query("User").Select("Name", "Members.Sum(Age)");

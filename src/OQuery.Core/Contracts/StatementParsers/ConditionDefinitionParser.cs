@@ -81,12 +81,16 @@ internal sealed class ConditionDefinitionParser
 
     private IConditionDefintion ParsePrimary()
     {
-        if (Match("("))
+        if (IsGroupStart())
         {
+            Match("(");
             var grouped = ParseOr();
             Expect(")");
             return grouped;
         }
+
+        if (_tokens[_position].Type == TokenType.Parenthesis)
+            return ParseComparison(ReadExpressionOperand([]));
 
         var left = Next();
         if (left.Type is not (TokenType.Identifier or TokenType.Field or TokenType.FieldExpression))
@@ -97,8 +101,11 @@ internal sealed class ConditionDefinitionParser
             FieldDefinitionParser.Parse(left.Text) is FunctionFieldDefinition function)
             return new FunctionCondition(ToCollectionCall(function));
 
-        var leftField = new FieldDefinition(left.Text);
+        return ParseComparison(ParseLeftField(left));
+    }
 
+    private IConditionDefintion ParseComparison(IFieldDefinition leftField)
+    {
         var operationToken = Next();
         if (operationToken.Type != TokenType.Operator)
             throw new FormatException($"Expected a filter operator, received [{operationToken.Text}].");
@@ -268,6 +275,73 @@ internal sealed class ConditionDefinitionParser
 
     private bool IsEnd()
         => _position >= _tokens.Count || _tokens[_position].Type == TokenType.End;
+
+    // An arithmetic left side such as "c + b*2" or "(a + 1) * 2" is read up to the comparison operator and parsed as one field expression.
+    private IFieldDefinition ParseLeftField(Token left)
+    {
+        if (!IsArithmeticNext())
+            return new FieldDefinition(left.Text);
+
+        return ReadExpressionOperand([left.Text]);
+    }
+
+    // A "(" opens a grouped condition, unless its matching ")" is followed by an operator, which makes it an operand.
+    private bool IsGroupStart()
+        => _tokens[_position] is { Type: TokenType.Parenthesis, Text: "(" } && !IsParenthesizedOperand();
+
+    private bool IsParenthesizedOperand()
+    {
+        var depth = 0;
+        for (var index = _position; index < _tokens.Count; index++)
+        {
+            var token = _tokens[index];
+            if (token.Type != TokenType.Parenthesis)
+                continue;
+            depth += token.Text == "(" ? 1 : -1;
+            if (depth != 0)
+                continue;
+
+            if (index + 1 >= _tokens.Count)
+                return false;
+            var next = _tokens[index + 1];
+            return next.Type == TokenType.Operator && (IsArithmetic(next.Text) || IsComparisonOperator(next.Text));
+        }
+        return false;
+    }
+
+    private IFieldDefinition ReadExpressionOperand(List<string> parts)
+    {
+        var depth = 0;
+        while (true)
+        {
+            var token = _tokens[_position];
+            if (token.Type == TokenType.End)
+                break;
+            if (token.Type == TokenType.Parenthesis)
+            {
+                if (token.Text == ")" && depth == 0)
+                    break;
+                depth += token.Text == "(" ? 1 : -1;
+            }
+            else if (token.Type == TokenType.Operator && !IsArithmetic(token.Text))
+            {
+                if (depth == 0)
+                    break;
+                throw new FormatException($"Unexpected operator [{token.Text}] in a filter expression.");
+            }
+
+            parts.Add(Next().Text);
+        }
+
+        if (depth != 0)
+            throw new FormatException("Unbalanced parentheses in a filter expression.");
+        return FieldDefinitionParser.Parse(string.Join(' ', parts));
+    }
+
+    private bool IsArithmeticNext()
+        => _tokens[_position].Type == TokenType.Operator && IsArithmetic(_tokens[_position].Text);
+
+    private static bool IsArithmetic(string text) => text is "+" or "-" or "*" or "/";
 
     private static List<Token> Tokenize(string text)
     {

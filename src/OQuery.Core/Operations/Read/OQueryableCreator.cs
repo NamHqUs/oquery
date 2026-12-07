@@ -37,6 +37,7 @@ internal static class OQueryableCreator
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(definition);
+        definition = QueryStageLowering.Lower(definition);
 
         if (definition.IsDistinct ||
             definition.Contexts is { Count: > 0 } ||
