@@ -491,6 +491,12 @@ public static class QueryDefinitionOQueryParser
                 }
                 var header = line[..separator].Trim();
                 var projection = line[(separator + 1)..].Trim();
+                if (IsBareOrderKeyword(projection))
+                {
+                    if (ignoreInvalidHeaders)
+                        continue;
+                    throw new FormatException(BareOrderMessage(projection));
+                }
                 var headerMatch = System.Text.RegularExpressions.Regex.Match(
                     header,
                     "^(?:\"(?<nameQuoted>[^\"]+)\"|(?<name>[A-Za-z_][A-Za-z0-9_]*))" +
@@ -520,6 +526,12 @@ public static class QueryDefinitionOQueryParser
                 if (ignoreInvalidHeaders)
                     continue;
                 throw new FormatException($"A clause appears before a query header [{line}].");
+            }
+            if (IsBareOrderKeyword(line))
+            {
+                if (ignoreInvalidHeaders)
+                    continue;
+                throw new FormatException(BareOrderMessage(line));
             }
             if (!IsClauseLine(line))
             {
@@ -822,6 +834,16 @@ public static class QueryDefinitionOQueryParser
             @"^order\s+by(?=\s|$)",
             "OrderBy",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    // A bare "Order" is not a clause keyword; only "OrderBy" and "Order By" are. A field literally named Order alone is still a projection.
+    private static readonly System.Text.RegularExpressions.Regex BareOrderKeyword = new(
+        @"^order(?=\s+(?!by(?:\s|$))\S)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static bool IsBareOrderKeyword(string text) => BareOrderKeyword.IsMatch(text);
+
+    private static string BareOrderMessage(string text)
+        => $"Invalid OQuery clause [{text}]. Use OrderBy or Order By; Order alone is not a clause keyword.";
 
     private static bool IsClauseLine(string line)
         => System.Text.RegularExpressions.Regex.IsMatch(

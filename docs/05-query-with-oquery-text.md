@@ -7,7 +7,7 @@ queries, screens that receive a query from a user, and reports.
 var rows = db.QueryOqr("""
 User: Name, Manager.Name Manager-Name
   Where Name like <Dav%> AND Age >= <18>
-  Order Manager.Name DESC
+  OrderBy Manager.Name DESC
   Take 50
 """).ToList();
 ```
@@ -17,7 +17,7 @@ User: Name, Manager.Name Manager-Name
 ```text
 Entity: Projection
   Where condition
-  Order sort
+  OrderBy sort
   Skip n
   Take n
 ```
@@ -72,12 +72,12 @@ Supported operators: `=`, `<>`, `>`, `<`, `>=`, `<=`, `like`, `not like`,
 
 ```text
 User: Id, Name
-  Order Name ASC
+  OrderBy Name ASC
   Skip 0
   Take 25
 ```
 
-`Order` takes a field and an optional `ASC` or `DESC`. Use `Skip` and `Take`
+`OrderBy` (also written `Order By`) takes a field and an optional `ASC` or `DESC`. Use `Skip` and `Take`
 for paging.
 
 ## Run it

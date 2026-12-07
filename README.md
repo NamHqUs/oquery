@@ -13,7 +13,7 @@ relationships are selected at runtime.
 var rows = db.QueryOqr("""
 User: Name, Manager.Name Manager-Name
   Where Name like <Dav%> AND Age >= <18>
-  Order Manager.Name DESC
+  OrderBy Manager.Name DESC
   Take 50
 """).ToList();
 ```

@@ -135,7 +135,7 @@ internal sealed class QueryDefinitionTests
               left join VisitLabs on Id = VisitLabs.VisitId
               Select Diagnosis.Name | Diagnosis,
                 Diagnosis.Category | DiagnosisCategory
-              order VisitCount ASC,
+              orderby VisitCount ASC,
                 Diagnosis.Name ASC
             VisitLabs is LabResults: VisitId | VisitId,
                 COUNT(Id) | LabCount

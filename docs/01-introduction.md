@@ -46,7 +46,7 @@ OQuery text:
 ```text
 User: Name, Manager.Name
   Where Age >= <18>
-  Order Name ASC
+  OrderBy Name ASC
 ```
 
 JSON definitions are covered in the advanced part of this guide.

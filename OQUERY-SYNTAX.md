@@ -131,7 +131,7 @@ Clauses are indented under the query header:
 ```text
 Products: Id, Name
   Where Category = <Electronics>
-  Order Name ASC
+  OrderBy Name ASC
   Skip 20
   Take 25
 ```
@@ -142,7 +142,8 @@ indentation. Indentation is still recommended for readability.
 Supported query clauses include:
 
 - `Where`
-- `Order`
+- `OrderBy` or `Order By` (both spellings are the same clause). A bare `Order`
+  is not a clause keyword and is rejected, e.g. `Sellers: Order FirstName`.
 - `Skip`
 - `Take`
 - `Join` (inner join by default)
@@ -159,7 +160,7 @@ for readable saved queries.
 When a query has joins, write them directly under the header. If the header has
 no projection, the query selects all fields of its source and no `Select` line
 is needed. If the header has a projection, or you want to project joined
-fields, write an explicit `Select` line after the joins. `Where`, `Order`,
+fields, write an explicit `Select` line after the joins. `Where`, `OrderBy`,
 `Skip`, and `Take` may appear after the joins or the projection, in any order,
 and `Where` can filter on projection aliases.
 
@@ -171,7 +172,7 @@ DiagnosisBurden is Visits:
     (<100> * Sum(IfNull(VisitLabs.AbnormalCount, <0>))
         / NullIf(Sum(IfNull(VisitLabs.LabCount, <0>)), <0>)).Round(<2>) AbnormalLabPercent
   Where Status = <Completed>
-  Order VisitCount DESC, AbnormalLabPercent DESC
+  OrderBy VisitCount DESC, AbnormalLabPercent DESC
   Take 10
 ```
 
@@ -761,7 +762,7 @@ HighRiskPatientCare is Patients:
     Visits.CountIf(Diagnose.IsChronic = <True>) ChronicVisits,
     Visits.Sum(LabResults.CountIf(IsAbnormal = <True>)) AbnormalResults
   Where AbnormalResults > <0>
-  Order AbnormalResults DESC, ChronicVisits DESC, TotalCharges DESC
+  OrderBy AbnormalResults DESC, ChronicVisits DESC, TotalCharges DESC
   Take 10
 ```
 
@@ -953,7 +954,7 @@ Orders:
     TotalB + <1> TotalA
 ```
 
-Aliases can also be used in `Where` and `Order` expressions in the same
+Aliases can also be used in `Where` and `OrderBy` expressions in the same
 context.
 
 ## 12. Expressions and functions

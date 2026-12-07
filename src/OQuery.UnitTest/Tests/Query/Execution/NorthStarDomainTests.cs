@@ -33,8 +33,8 @@ internal sealed class NorthStarDomainTests
                 Sum(DiscountAmount).Round(<2>) Discounts,
                 Sum(Quantity * (UnitPrice - Product.CostPrice) - DiscountAmount).Round(<2>) GrossProfit,
                 (Sum(Quantity * UnitPrice - DiscountAmount) / NullIf(Count(distinct Order.Id), <0>)).Round(<2>) AverageCategoryRevenuePerOrder
-              Where Order.Status = <Completed>
-              Order GrossProfit DESC
+                              Where Order.Status = <Completed>
+              OrderBy GrossProfit DESC
               Take 10
             """),
         ["Sales 2"] = (SalesDomain, """
@@ -45,7 +45,7 @@ internal sealed class NorthStarDomainTests
                 Orders.MaxIf(OrderDate, Status = <Completed>) LastOrderDate,
                 Orders.CountIf(distinct Channel, Status = <Completed>) ChannelsUsed
               Where OrderCount > <1>
-              Order LifetimeValue DESC, LastOrderDate DESC
+              OrderBy LifetimeValue DESC, LastOrderDate DESC
               Take 10
             """),
         ["Sales 3"] = (SalesDomain, """
@@ -58,7 +58,7 @@ internal sealed class NorthStarDomainTests
                 Orders.SumIf(Items.Sum(Quantity * UnitPrice - DiscountAmount), Status = <Completed>).Round(<2>) NetSales,
                 Orders.SumIf(Items.Sum(Quantity * (UnitPrice - Product.CostPrice) - DiscountAmount), Status = <Completed>).Round(<2>) GrossProfit
               Where Department.Name = <Retail Sales> AND CompletedOrders > <0>
-              Order NetSales DESC
+              OrderBy NetSales DESC
               Take 10
             """),
         ["Sales 4"] = (SalesDomain, """
@@ -71,7 +71,7 @@ internal sealed class NorthStarDomainTests
                 Items.SumIf(Quantity * (UnitPrice - Product.CostPrice) - DiscountAmount, Order.Status = <Completed>).Round(<2>) GrossProfit,
                 (100.0 * GrossProfit / NullIf(NetRevenue, <0>)).Round(<2>) MarginPercent
               Where UnitsSold > <0>
-              Order GrossProfit DESC
+              OrderBy GrossProfit DESC
               Take 10
             """),
         ["Sales 5"] = (SalesDomain, """
@@ -83,7 +83,7 @@ internal sealed class NorthStarDomainTests
                 (Revenue - PriorMonthRevenue).Round(<2>) RevenueChange,
                 WindowSum(Revenue, SalesMonth).Round(<2>) RunningRevenue
               Where Status = <Completed>
-              Order SalesMonth DESC
+              OrderBy SalesMonth DESC
               Take 10
             """),
         ["Healthcare 1"] = (HealthcareDomain, """
@@ -95,7 +95,7 @@ internal sealed class NorthStarDomainTests
                 Avg(Charge).Round(<2>) AverageCharge,
                 (100.0 * Sum(LabResults.CountIf(IsAbnormal = <True>)) / NullIf(Sum(LabResults.Count()), <0>)).Round(<2>) AbnormalLabPercent
               Where Status = <Completed>
-              Order VisitCount DESC, AbnormalLabPercent DESC
+              OrderBy VisitCount DESC, AbnormalLabPercent DESC
               Take 10
             """),
         ["Healthcare 2"] = (HealthcareDomain, """
@@ -110,7 +110,7 @@ internal sealed class NorthStarDomainTests
                 (100.0 * Examinations.SumIf(LabResults.CountIf(IsAbnormal = <True>), Status = <Completed>)
                     / NullIf(Examinations.SumIf(LabResults.Count(), Status = <Completed>), <0>)).Round(<2>) AbnormalLabPercent
               Where Department.Name In <Primary Care,Specialty Care,Emergency Medicine>
-              Order VisitCount DESC, Charges DESC
+              OrderBy VisitCount DESC, Charges DESC
               Take 10
             """),
         ["Healthcare 3"] = (HealthcareDomain, """
@@ -123,7 +123,7 @@ internal sealed class NorthStarDomainTests
                 Visits.SumIf(Charge, Status = <Completed>).Round(<2>) TotalCharges,
                 Visits.MaxIf(VisitDate, Status = <Completed>) LastVisitDate
               Where ChronicVisits > <0> AND AbnormalResults > <0>
-              Order AbnormalResults DESC, ChronicVisits DESC, TotalCharges DESC
+              OrderBy AbnormalResults DESC, ChronicVisits DESC, TotalCharges DESC
               Take 10
             """),
         ["Healthcare 4"] = (HealthcareDomain, """
@@ -135,7 +135,7 @@ internal sealed class NorthStarDomainTests
                 Avg(ResultValue).Round(<2>) AverageResult,
                 Avg(ReferenceMax).Round(<2>) AverageReferenceMaximum
               Where Visit.Status = <Completed> AND TestCount >= <5>
-              Order AbnormalPercent DESC, TestCount DESC
+              OrderBy AbnormalPercent DESC, TestCount DESC
               Take 10
             """),
         ["Healthcare 5"] = (HealthcareDomain, """
@@ -146,7 +146,7 @@ internal sealed class NorthStarDomainTests
                 (100.0 * CountIf(Status = <No-Show>) / Count()).Round(<2>) NoShowPercent,
                 AvgIf(DurationMinutes, Status = <Completed>).Round(<1>) AverageMinutes,
                 Sum(Charge).Round(<2>) Charges
-              Order ScheduledVisits DESC
+              OrderBy ScheduledVisits DESC
               Take 10
             """),
         ["Insurance 1"] = (InsuranceDomain, """
@@ -158,7 +158,7 @@ internal sealed class NorthStarDomainTests
                 Sum(AllowedAmount).Round(<2>) AllowedAmount,
                 Avg(BilledAmount).Round(<2>) AverageBilledAmount
               Where Status = <Denied>
-              Order DeniedClaims DESC, BilledAmount DESC
+              OrderBy DeniedClaims DESC, BilledAmount DESC
               Take 10
             """),
         ["Insurance 2"] = (InsuranceDomain, """
@@ -170,7 +170,7 @@ internal sealed class NorthStarDomainTests
                 Policies.Sum(Claims.Sum(PaidAmount)).Round(<2>) ClaimsPaid,
                 Policies.Sum(Claims.CountIf(Status = <Denied>)) DeniedClaims,
                 (100.0 * ClaimsPaid / NullIf(PremiumRevenue, <0>)).Round(<2>) MedicalLossRatioPercent
-              Order MedicalLossRatioPercent DESC
+              OrderBy MedicalLossRatioPercent DESC
               Take 10
             """),
         ["Insurance 3"] = (InsuranceDomain, """
@@ -183,7 +183,7 @@ internal sealed class NorthStarDomainTests
                 Policies.Sum(PremiumPayments.CountIf(Status = <Late>)) LatePayments,
                 Policies.Sum(PremiumPayments.CountIf(Status = <Missed>)) MissedPayments
               Where Department.Name = <Insurance Agency>
-              Order PaidPremiums DESC
+              OrderBy PaidPremiums DESC
               Take 10
             """),
         ["Insurance 4"] = (InsuranceDomain, """
@@ -197,7 +197,7 @@ internal sealed class NorthStarDomainTests
                     / NullIf(Policies.Sum(Claims.Count(ProcessedDate)), <0>)).Round(<1>) AverageProcessingDays,
                 Policies.Sum(Claims.Sum(PaidAmount)).Round(<2>) TotalPaid
               Where ClaimsReceived > <0>
-              Order ClaimsReceived DESC
+              OrderBy ClaimsReceived DESC
               Take 10
             """),
         ["Insurance 5"] = (InsuranceDomain, """
@@ -209,7 +209,7 @@ internal sealed class NorthStarDomainTests
                 IfNull(Policies.Sum(Claims.Count(Id)), <0>) Claims,
                 (100.0 * InsurerPaid / NullIf(PremiumsCollected, <0>)).Round(<2>) MemberLossRatioPercent
               Where Policies.Count(Id) > <0>
-              Order MemberLossRatioPercent DESC, Claims DESC
+              OrderBy MemberLossRatioPercent DESC, Claims DESC
               Take 10
             """),
         ["HR 1"] = (HrDomain, """
@@ -220,7 +220,7 @@ internal sealed class NorthStarDomainTests
                 Employees.Avg(PerformanceReviews.AvgIf(Rating, ReviewYear = <2025>)).Round(<2>) AverageRating,
                 Employees.Sum(PerformanceReviews.SumIf(BonusAmount, ReviewYear = <2025>)).Round(<2>) TotalBonuses
               Where Headcount > <0>
-              Order AnnualPayroll DESC
+              OrderBy AnnualPayroll DESC
               Take 10
             """),
         ["HR 2"] = (HrDomain, """
@@ -234,7 +234,7 @@ internal sealed class NorthStarDomainTests
                     / NullIf(Members.Sum(PerformanceReviews.CountIf(ReviewYear = <2025>)), <0>)).Round(<2>) AverageTeamRating,
                 Members.Sum(Salary).Round(<2>) TeamPayroll
               Where DirectReports > <0>
-              Order DirectReports DESC, TeamPayroll DESC
+              OrderBy DirectReports DESC, TeamPayroll DESC
               Take 10
             """),
         ["HR 3"] = (HrDomain, """
@@ -248,7 +248,7 @@ internal sealed class NorthStarDomainTests
                 Employees.Avg(HireDate.DaysTo(<2025-10-31>) / 365.25).Round(<1>) AverageTenureYears,
                 Employees.Sum(Salary).Round(<2>) AnnualPayroll
               Where Headcount > <0>
-              Order Headcount DESC, AnnualPayroll DESC
+              OrderBy Headcount DESC, AnnualPayroll DESC
               Take 10
             """),
         ["HR 4"] = (HrDomain, """
@@ -259,7 +259,7 @@ internal sealed class NorthStarDomainTests
                 Sum(Days) DaysRequested,
                 Avg(Days).Round(<1>) AverageRequestDays,
                 Count(distinct EmployeeId) EmployeesRequesting
-              Order DaysRequested DESC, Requests DESC
+              OrderBy DaysRequested DESC, Requests DESC
               Take 10
             """),
         ["HR 5"] = (HrDomain, """
@@ -271,7 +271,7 @@ internal sealed class NorthStarDomainTests
                 (100.0 * CountIf(Rating >= <4>) / Count()).Round(<2>) HighRatingPercent,
                 Avg(Employee.Salary).Round(<2>) AverageSalary,
                 Sum(BonusAmount).Round(<2>) TotalBonus
-              Order ReviewYear DESC, AverageRating DESC, TotalBonus DESC
+              OrderBy ReviewYear DESC, AverageRating DESC, TotalBonus DESC
               Take 10
             """),
     };
@@ -369,6 +369,21 @@ internal sealed class NorthStarDomainTests
         Assert.That(Convert.ToDecimal(rows[0]["PaidPremium"], CultureInfo.InvariantCulture), Is.EqualTo(116290m));
     }
 
+    [TestCaseSource(nameof(DialectCases))]
+    public void SellersOrderByFirstNameReturnsSellersSortedByFirstName(string dialect)
+    {
+        const string text = """
+            Sellers: Id, FirstName, LastName
+              OrderBy FirstName
+            """;
+
+        var rows = EngineFor(DialectNamed(dialect), SalesDomain).Query(QueryDefinitionOQueryParser.Parse(text)).ToList();
+
+        Assert.That(rows, Has.Count.GreaterThan(1), $"{dialect}: the Sales seed must contain several sellers.");
+        Assert.That(rows.Select(row => Convert.ToString(row["FirstName"], CultureInfo.InvariantCulture)),
+            Is.Ordered.Using<string?>(StringComparer.OrdinalIgnoreCase), $"{dialect}: FirstName order");
+    }
+
     [TestCaseSource(nameof(ReportCases))]
     public void OQueryReportMatchesSqlReference(string dialect, string report)
     {
@@ -439,7 +454,7 @@ internal sealed class NorthStarDomainTests
                 (Revenue - PriorMonthRevenue).Round(<2>) RevenueChange,
                 WindowSum(Revenue, SalesMonth).Round(<2>) RunningRevenue
               Where Order.Status = <Completed>
-              Order SalesMonth DESC
+              OrderBy SalesMonth DESC
               Take 10
             """),
         ["Insurance 4"] = (InsuranceDomain, """
@@ -451,7 +466,7 @@ internal sealed class NorthStarDomainTests
                 (100.0 * DeniedClaims / NullIf(ClaimsReceived, <0>)).Round(<2>) DenialPercent,
                 (Sum(DaysTo(ClaimDate, ProcessedDate)) * 1.0 / NullIf(Count(ProcessedDate), <0>)).Round(<1>) AverageProcessingDays,
                 Sum(PaidAmount).Round(<2>) TotalPaid
-              Order ClaimsReceived DESC
+              OrderBy ClaimsReceived DESC
               Take 10
             """),
     };

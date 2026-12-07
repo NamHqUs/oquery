@@ -102,11 +102,11 @@ internal class QueryDefinitionOQueryParserTest : QueryTestBase
     public void ParseProjectionRejectsClauseKeywordAfterExistingAlias()
     {
         Assert.That(
-            () => QueryDefinitionOQueryParser.Parse("User: Count(Id) | TotalMembers Order"),
+            () => QueryDefinitionOQueryParser.Parse("User: Count(Id) | TotalMembers OrderBy"),
             Throws.TypeOf<FormatException>()
                 .With.Message.EqualTo(
-                    "Projection [Count(Id) TotalMembers Order] has unexpected trailing text [Order]. " +
-                    "Clauses such as Order must start on their own line."));
+                    "Projection [Count(Id) TotalMembers OrderBy] has unexpected trailing text [OrderBy]. " +
+                    "Clauses such as OrderBy must start on their own line."));
     }
 
     [Test]
@@ -186,7 +186,7 @@ internal class QueryDefinitionOQueryParserTest : QueryTestBase
                 Select Diagnose.Name Diagnosis,
                 Count(distinct Id) VisitCount
               Where Status = <Completed>
-              Order VisitCount DESC
+              OrderBy VisitCount DESC
               Take 10
             """;
 
@@ -227,7 +227,7 @@ internal class QueryDefinitionOQueryParserTest : QueryTestBase
                 (100.0 * Sum(IfNull(VisitLabs.AbnormalCount, <0>))
                     / NullIf(Sum(IfNull(VisitLabs.LabCount, <0>)), <0>)).Round(<2>) AbnormalLabPercent
               Where Status = <Completed>
-              Order VisitCount DESC, AbnormalLabPercent DESC
+              OrderBy VisitCount DESC, AbnormalLabPercent DESC
               Take 10
             """;
 
@@ -510,6 +510,33 @@ internal class QueryDefinitionOQueryParserTest : QueryTestBase
         Assert.That(query.Filter!.LogicalOperation, Is.EqualTo(LogicalOperator.And));
         Assert.That(query.Filter.Filters, Has.Count.EqualTo(2));
         Assert.That(query.Filter.ToText(), Is.EqualTo("A = <1> AND B = <2>"));
+    }
+
+    [TestCase("User: Id\n  Where Id > <1>\n  Order By Name DESC")]
+    [TestCase("User: Id\n  Where Id > <1>\n  OrderBy Name DESC")]
+    public void ParseAcceptsOrderByWithOneOrTwoWords(string text)
+    {
+        var query = QueryDefinitionOQueryParser.Parse(text);
+
+        Assert.That(query.Sorts!.Select(sort => sort.ToText()), Is.EqualTo(new[] { "Name Descending" }));
+    }
+
+    [TestCase("Sellers: OrderBy FirstName", "FirstName Ascending")]
+    [TestCase("Sellers: Order By FirstName", "FirstName Ascending")]
+    [TestCase("Sellers: Id\n  Order FirstName", null)]
+    [TestCase("Sellers: Order FirstName", null)]
+    public void ParseOrderKeywordAcceptsOnlyOrderByAndOrderBy(string text, string? expectedSort)
+    {
+        if (expectedSort is null)
+        {
+            Assert.That(() => QueryDefinitionOQueryParser.Parse(text),
+                Throws.TypeOf<FormatException>().With.Message.Contains("Use OrderBy or Order By"));
+            return;
+        }
+
+        var query = QueryDefinitionOQueryParser.Parse(text);
+
+        Assert.That(query.Sorts!.Select(sort => sort.ToText()), Is.EqualTo(new[] { expectedSort }));
     }
 
     [Test]
