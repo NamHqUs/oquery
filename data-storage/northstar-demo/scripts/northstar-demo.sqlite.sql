@@ -44,7 +44,7 @@ CREATE TABLE hr.PerformanceReviews (
     Rating INTEGER NOT NULL, BonusAmount NUMERIC NOT NULL);
 CREATE TABLE hr.LeaveRequests (
     Id INTEGER PRIMARY KEY, EmployeeId INTEGER NOT NULL, LeaveType TEXT NOT NULL,
-    StartDate TEXT NOT NULL, Days INTEGER NOT NULL, Status TEXT NOT NULL);
+    StartDate TEXT NOT NULL, Days INTEGER NOT NULL, Status TEXT NOT NULL DEFAULT 'Pending');
 
 -- Sales
 CREATE TABLE sa.Products (
@@ -61,7 +61,7 @@ CREATE TABLE sa.OrderItems (
 
 -- Health care
 CREATE TABLE he.Diagnoses (
-    Id INTEGER PRIMARY KEY, Code TEXT NOT NULL, Name TEXT NOT NULL, Category TEXT NOT NULL, IsChronic INTEGER NOT NULL);
+    Id INTEGER PRIMARY KEY, Code TEXT NOT NULL, Name TEXT NOT NULL, Category TEXT NOT NULL, IsChronic INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE he.Visits (
     Id INTEGER PRIMARY KEY, UserId INTEGER NOT NULL, DoctorId INTEGER NOT NULL, LocationId INTEGER NOT NULL,
     VisitDate TEXT NOT NULL, VisitType TEXT NOT NULL, DiagnosisId INTEGER NOT NULL,
@@ -69,7 +69,7 @@ CREATE TABLE he.Visits (
     FOREIGN KEY (DiagnosisId) REFERENCES Diagnoses (Id));
 CREATE TABLE he.LabResults (
     Id INTEGER PRIMARY KEY, VisitId INTEGER NOT NULL, TestName TEXT NOT NULL,
-    ResultValue NUMERIC NOT NULL, ReferenceMax NUMERIC NOT NULL, IsAbnormal INTEGER NOT NULL,
+    ResultValue NUMERIC NOT NULL, ReferenceMax NUMERIC NOT NULL, IsAbnormal INTEGER NOT NULL DEFAULT 0,
     FOREIGN KEY (VisitId) REFERENCES Visits (Id));
 
 -- Insurance
@@ -78,7 +78,7 @@ CREATE TABLE "in".InsurancePlans (
     Deductible NUMERIC NOT NULL, OutOfPocketMax NUMERIC NOT NULL, CoinsuranceRate NUMERIC NOT NULL);
 CREATE TABLE "in".Policies (
     Id INTEGER PRIMARY KEY, UserId INTEGER NOT NULL, PlanId INTEGER NOT NULL, AgentId INTEGER NOT NULL,
-    StartDate TEXT NOT NULL, EndDate TEXT NULL, Status TEXT NOT NULL,
+    StartDate TEXT NOT NULL, EndDate TEXT NULL, Status TEXT NOT NULL DEFAULT 'Active',
     FOREIGN KEY (PlanId) REFERENCES InsurancePlans (Id));
 CREATE TABLE "in".PremiumPayments (
     Id INTEGER PRIMARY KEY, PolicyId INTEGER NOT NULL, PaymentDate TEXT NOT NULL, Amount NUMERIC NOT NULL, Status TEXT NOT NULL,
@@ -86,7 +86,7 @@ CREATE TABLE "in".PremiumPayments (
 CREATE TABLE "in".Claims (
     Id INTEGER PRIMARY KEY, PolicyId INTEGER NOT NULL, VisitId INTEGER NOT NULL, ClaimDate TEXT NOT NULL,
     BilledAmount NUMERIC NOT NULL, AllowedAmount NUMERIC NOT NULL, PaidAmount NUMERIC NOT NULL,
-    Status TEXT NOT NULL, DenialReason TEXT NULL, ProcessedDate TEXT NULL,
+    Status TEXT NOT NULL DEFAULT 'Submitted', DenialReason TEXT NULL, ProcessedDate TEXT NULL,
     FOREIGN KEY (PolicyId) REFERENCES Policies (Id));
 
 -- SQLite cannot declare foreign keys across attached schemas. Keep those

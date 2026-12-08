@@ -104,49 +104,49 @@ IF OBJECT_ID(N'hr.Departments', N'U') IS NOT NULL DROP TABLE [hr].[Departments];
 IF OBJECT_ID(N'main.Locations', N'U') IS NOT NULL DROP TABLE [Main].[Locations];
 
 -- Shared
-CREATE TABLE main.[Locations] (Id int PRIMARY KEY, Name nvarchar(255) NOT NULL, City nvarchar(255) NOT NULL, State nvarchar(255) NOT NULL);
+CREATE TABLE main.[Locations] (Id int IDENTITY(1,1) NOT NULL PRIMARY KEY, Name nvarchar(255) NOT NULL, City nvarchar(255) NOT NULL, State nvarchar(255) NOT NULL);
 CREATE TABLE main.[Users] (
-    Id int PRIMARY KEY, FirstName nvarchar(255) NOT NULL, LastName nvarchar(255) NOT NULL, BirthDate date NOT NULL,
+    Id int IDENTITY(1,1) NOT NULL PRIMARY KEY, FirstName nvarchar(255) NOT NULL, LastName nvarchar(255) NOT NULL, BirthDate date NOT NULL,
     Gender nvarchar(255) NOT NULL, City nvarchar(255) NOT NULL, State nvarchar(255) NOT NULL);
 
 -- HR
-CREATE TABLE hr.[Departments] (Id int PRIMARY KEY, Name nvarchar(255) NOT NULL);
+CREATE TABLE hr.[Departments] (Id int IDENTITY(1,1) NOT NULL PRIMARY KEY, Name nvarchar(255) NOT NULL);
 CREATE TABLE main.[Employees] (
-    Id int PRIMARY KEY, FirstName nvarchar(255) NOT NULL, LastName nvarchar(255) NOT NULL,
+    Id int IDENTITY(1,1) NOT NULL PRIMARY KEY, FirstName nvarchar(255) NOT NULL, LastName nvarchar(255) NOT NULL,
     DepartmentId int NOT NULL, LocationId int NOT NULL, ManagerId int NULL,
     JobTitle nvarchar(255) NOT NULL, HireDate date NOT NULL, Salary decimal(18, 4) NOT NULL, EmploymentType nvarchar(255) NOT NULL,
     FOREIGN KEY (DepartmentId) REFERENCES hr.[Departments] (Id),
     FOREIGN KEY (LocationId) REFERENCES main.[Locations] (Id),
     FOREIGN KEY (ManagerId) REFERENCES main.[Employees] (Id));
 CREATE TABLE hr.[PerformanceReviews] (
-    Id int PRIMARY KEY, EmployeeId int NOT NULL, ReviewYear int NOT NULL,
+    Id int IDENTITY(1,1) NOT NULL PRIMARY KEY, EmployeeId int NOT NULL, ReviewYear int NOT NULL,
     Rating int NOT NULL, BonusAmount decimal(18, 4) NOT NULL,
     FOREIGN KEY (EmployeeId) REFERENCES main.[Employees] (Id));
 CREATE TABLE hr.[LeaveRequests] (
-    Id int PRIMARY KEY, EmployeeId int NOT NULL, LeaveType nvarchar(255) NOT NULL,
-    StartDate date NOT NULL, Days int NOT NULL, Status nvarchar(255) NOT NULL,
+    Id int IDENTITY(1,1) NOT NULL PRIMARY KEY, EmployeeId int NOT NULL, LeaveType nvarchar(255) NOT NULL,
+    StartDate date NOT NULL, Days int NOT NULL, Status nvarchar(255) NOT NULL DEFAULT 'Pending',
     FOREIGN KEY (EmployeeId) REFERENCES main.[Employees] (Id));
 
 -- Sales
 CREATE TABLE sa.[Products] (
-    Id int PRIMARY KEY, Name nvarchar(255) NOT NULL, Category nvarchar(255) NOT NULL,
+    Id int IDENTITY(1,1) NOT NULL PRIMARY KEY, Name nvarchar(255) NOT NULL, Category nvarchar(255) NOT NULL,
     UnitPrice decimal(18, 4) NOT NULL, CostPrice decimal(18, 4) NOT NULL);
 CREATE TABLE sa.[Orders] (
-    Id int PRIMARY KEY, UserId int NOT NULL, SalesRepId int NOT NULL, OrderDate date NOT NULL,
+    Id int IDENTITY(1,1) NOT NULL PRIMARY KEY, UserId int NOT NULL, SalesRepId int NOT NULL, OrderDate date NOT NULL,
     Channel nvarchar(255) NOT NULL, Status nvarchar(255) NOT NULL,
     FOREIGN KEY (UserId) REFERENCES main.[Users] (Id),
     FOREIGN KEY (SalesRepId) REFERENCES main.[Employees] (Id));
 CREATE TABLE sa.[OrderItems] (
-    Id int PRIMARY KEY, OrderId int NOT NULL, ProductId int NOT NULL,
+    Id int IDENTITY(1,1) NOT NULL PRIMARY KEY, OrderId int NOT NULL, ProductId int NOT NULL,
     Quantity int NOT NULL, UnitPrice decimal(18, 4) NOT NULL, DiscountAmount decimal(18, 4) NOT NULL,
     FOREIGN KEY (OrderId) REFERENCES sa.[Orders] (Id),
     FOREIGN KEY (ProductId) REFERENCES sa.[Products] (Id));
 
 -- Health care
 CREATE TABLE he.[Diagnoses] (
-    Id int PRIMARY KEY, Code nvarchar(255) NOT NULL, Name nvarchar(255) NOT NULL, Category nvarchar(255) NOT NULL, IsChronic bit NOT NULL);
+    Id int IDENTITY(1,1) NOT NULL PRIMARY KEY, Code nvarchar(255) NOT NULL, Name nvarchar(255) NOT NULL, Category nvarchar(255) NOT NULL, IsChronic bit NOT NULL DEFAULT 0);
 CREATE TABLE he.[Visits] (
-    Id int PRIMARY KEY, UserId int NOT NULL, DoctorId int NOT NULL, LocationId int NOT NULL,
+    Id int IDENTITY(1,1) NOT NULL PRIMARY KEY, UserId int NOT NULL, DoctorId int NOT NULL, LocationId int NOT NULL,
     VisitDate date NOT NULL, VisitType nvarchar(255) NOT NULL, DiagnosisId int NOT NULL,
     DurationMinutes int NOT NULL, Charge decimal(18, 4) NOT NULL, Status nvarchar(255) NOT NULL,
     FOREIGN KEY (UserId) REFERENCES main.[Users] (Id),
@@ -154,27 +154,27 @@ CREATE TABLE he.[Visits] (
     FOREIGN KEY (LocationId) REFERENCES main.[Locations] (Id),
     FOREIGN KEY (DiagnosisId) REFERENCES he.[Diagnoses] (Id));
 CREATE TABLE he.[LabResults] (
-    Id int PRIMARY KEY, VisitId int NOT NULL, TestName nvarchar(255) NOT NULL,
-    ResultValue decimal(18, 4) NOT NULL, ReferenceMax decimal(18, 4) NOT NULL, IsAbnormal bit NOT NULL,
+    Id int IDENTITY(1,1) NOT NULL PRIMARY KEY, VisitId int NOT NULL, TestName nvarchar(255) NOT NULL,
+    ResultValue decimal(18, 4) NOT NULL, ReferenceMax decimal(18, 4) NOT NULL, IsAbnormal bit NOT NULL DEFAULT 0,
     FOREIGN KEY (VisitId) REFERENCES he.[Visits] (Id));
 
 -- Insurance
 CREATE TABLE [in].[InsurancePlans] (
-    Id int PRIMARY KEY, Name nvarchar(255) NOT NULL, Tier nvarchar(255) NOT NULL, MonthlyPremium decimal(18, 4) NOT NULL,
+    Id int IDENTITY(1,1) NOT NULL PRIMARY KEY, Name nvarchar(255) NOT NULL, Tier nvarchar(255) NOT NULL, MonthlyPremium decimal(18, 4) NOT NULL,
     Deductible decimal(18, 4) NOT NULL, OutOfPocketMax decimal(18, 4) NOT NULL, CoinsuranceRate decimal(18, 4) NOT NULL);
 CREATE TABLE [in].[Policies] (
-    Id int PRIMARY KEY, UserId int NOT NULL, PlanId int NOT NULL, AgentId int NOT NULL,
-    StartDate date NOT NULL, EndDate date NULL, Status nvarchar(255) NOT NULL,
+    Id int IDENTITY(1,1) NOT NULL PRIMARY KEY, UserId int NOT NULL, PlanId int NOT NULL, AgentId int NOT NULL,
+    StartDate date NOT NULL, EndDate date NULL, Status nvarchar(255) NOT NULL DEFAULT 'Active',
     FOREIGN KEY (UserId) REFERENCES main.[Users] (Id),
     FOREIGN KEY (PlanId) REFERENCES [in].[InsurancePlans] (Id),
     FOREIGN KEY (AgentId) REFERENCES main.[Employees] (Id));
 CREATE TABLE [in].[PremiumPayments] (
-    Id int PRIMARY KEY, PolicyId int NOT NULL, PaymentDate date NOT NULL, Amount decimal(18, 4) NOT NULL, Status nvarchar(255) NOT NULL,
+    Id int IDENTITY(1,1) NOT NULL PRIMARY KEY, PolicyId int NOT NULL, PaymentDate date NOT NULL, Amount decimal(18, 4) NOT NULL, Status nvarchar(255) NOT NULL,
     FOREIGN KEY (PolicyId) REFERENCES [in].[Policies] (Id));
 CREATE TABLE [in].[Claims] (
-    Id int PRIMARY KEY, PolicyId int NOT NULL, VisitId int NOT NULL, ClaimDate date NOT NULL,
+    Id int IDENTITY(1,1) NOT NULL PRIMARY KEY, PolicyId int NOT NULL, VisitId int NOT NULL, ClaimDate date NOT NULL,
     BilledAmount decimal(18, 4) NOT NULL, AllowedAmount decimal(18, 4) NOT NULL, PaidAmount decimal(18, 4) NOT NULL,
-    Status nvarchar(255) NOT NULL, DenialReason nvarchar(255) NULL, ProcessedDate date NULL,
+    Status nvarchar(255) NOT NULL DEFAULT 'Submitted', DenialReason nvarchar(255) NULL, ProcessedDate date NULL,
     FOREIGN KEY (PolicyId) REFERENCES [in].[Policies] (Id),
     FOREIGN KEY (VisitId) REFERENCES he.[Visits] (Id));
 
@@ -183,6 +183,7 @@ CREATE INDEX IX_Claims_PolicyId ON [in].[Claims] (PolicyId);
 CREATE INDEX IX_OrderItems_OrderId ON sa.[OrderItems] (OrderId);
 CREATE INDEX IX_Orders_UserId ON sa.[Orders] (UserId);
 
+SET IDENTITY_INSERT main.[Locations] ON;
 INSERT INTO main.[Locations] (Id, Name, City, State) VALUES
     (1, 'NorthStar Boston Center', 'Boston', 'MA'),
     (2, 'NorthStar New York Center', 'New York', 'NY'),
@@ -195,6 +196,8 @@ INSERT INTO main.[Locations] (Id, Name, City, State) VALUES
     (9, 'NorthStar Seattle Center', 'Seattle', 'WA'),
     (10, 'NorthStar San Diego Center', 'San Diego', 'CA');
 
+SET IDENTITY_INSERT main.[Locations] OFF;
+SET IDENTITY_INSERT hr.[Departments] ON;
 INSERT INTO hr.[Departments] (Id, Name) VALUES
     (1, 'Retail Sales'),
     (2, 'Primary Care'),
@@ -207,6 +210,8 @@ INSERT INTO hr.[Departments] (Id, Name) VALUES
     (9, 'Human Resources'),
     (10, 'Finance & IT');
 
+SET IDENTITY_INSERT hr.[Departments] OFF;
+SET IDENTITY_INSERT main.[Employees] ON;
 INSERT INTO main.[Employees] (Id, FirstName, LastName, DepartmentId, LocationId, ManagerId, JobTitle, HireDate, Salary, EmploymentType) VALUES
     (1, 'Amber', 'Anderson', 1, 1, 10, 'Head of Retail Sales', '2015-01-31', 105000.0, 'Full-time'),
     (2, 'Justin', 'Lewis', 2, 1, 10, 'Chief of Primary Care', '2013-02-23', 324000.0, 'Full-time'),
@@ -300,6 +305,8 @@ INSERT INTO main.[Employees] (Id, FirstName, LastName, DepartmentId, LocationId,
     (90, 'Katherine', 'Peterson', 10, 3, 10, 'Financial Analyst', '2017-02-24', 126700.0, 'Full-time'),
     (91, 'Sophia', 'Myers', 10, 3, 10, 'Financial Analyst', '2021-11-26', 97300.0, 'Full-time');
 
+SET IDENTITY_INSERT main.[Employees] OFF;
+SET IDENTITY_INSERT main.[Users] ON;
 INSERT INTO main.[Users] (Id, FirstName, LastName, BirthDate, Gender, City, State) VALUES
     (1, 'Patricia', 'Ramirez', '2015-09-03', 'M', 'New York', 'NY'),
     (2, 'Philip', 'Cox', '1960-07-22', 'M', 'Atlanta', 'GA'),
@@ -502,6 +509,8 @@ INSERT INTO main.[Users] (Id, FirstName, LastName, BirthDate, Gender, City, Stat
     (199, 'Bobby', 'Brown', '1954-08-11', 'F', 'San Diego', 'CA'),
     (200, 'Betty', 'Nelson', '1988-04-07', 'F', 'Atlanta', 'GA');
 
+SET IDENTITY_INSERT main.[Users] OFF;
+SET IDENTITY_INSERT hr.[PerformanceReviews] ON;
 INSERT INTO hr.[PerformanceReviews] (Id, EmployeeId, ReviewYear, Rating, BonusAmount) VALUES
     (1, 1, 2024, 4, 6300.0),
     (2, 1, 2025, 3, 3150.0),
@@ -660,6 +669,8 @@ INSERT INTO hr.[PerformanceReviews] (Id, EmployeeId, ReviewYear, Rating, BonusAm
     (155, 91, 2024, 5, 9730.0),
     (156, 91, 2025, 3, 2920.0);
 
+SET IDENTITY_INSERT hr.[PerformanceReviews] OFF;
+SET IDENTITY_INSERT hr.[LeaveRequests] ON;
 INSERT INTO hr.[LeaveRequests] (Id, EmployeeId, LeaveType, StartDate, Days, Status) VALUES
     (1, 76, 'Sick', '2025-03-08', 1, 'Approved'),
     (2, 73, 'Sick', '2025-02-10', 5, 'Approved'),
@@ -882,6 +893,8 @@ INSERT INTO hr.[LeaveRequests] (Id, EmployeeId, LeaveType, StartDate, Days, Stat
     (219, 25, 'Vacation', '2025-02-12', 8, 'Approved'),
     (220, 76, 'Sick', '2025-06-25', 2, 'Approved');
 
+SET IDENTITY_INSERT hr.[LeaveRequests] OFF;
+SET IDENTITY_INSERT sa.[Products] ON;
 INSERT INTO sa.[Products] (Id, Name, Category, UnitPrice, CostPrice) VALUES
     (1, 'Metformin 500mg 90ct', 'Medications', 24, 7),
     (2, 'Lisinopril 10mg 90ct', 'Medications', 19, 5),
@@ -924,6 +937,8 @@ INSERT INTO sa.[Products] (Id, Name, Category, UnitPrice, CostPrice) VALUES
     (39, 'Stress Relief Kit', 'Mental Wellness', 49, 19),
     (40, 'Meditation Light Therapy', 'Mental Wellness', 119, 53);
 
+SET IDENTITY_INSERT sa.[Products] OFF;
+SET IDENTITY_INSERT sa.[Orders] ON;
 INSERT INTO sa.[Orders] (Id, UserId, SalesRepId, OrderDate, Channel, Status) VALUES
     (1, 135, 18, '2025-10-07', 'Phone', 'Completed'),
     (2, 105, 11, '2025-07-13', 'Retail Store', 'Completed'),
@@ -1726,6 +1741,8 @@ INSERT INTO sa.[Orders] (Id, UserId, SalesRepId, OrderDate, Channel, Status) VAL
     (799, 40, 17, '2025-10-13', 'Phone', 'Completed'),
     (800, 84, 15, '2025-09-22', 'Online', 'Completed');
 
+SET IDENTITY_INSERT sa.[Orders] OFF;
+SET IDENTITY_INSERT sa.[OrderItems] ON;
 INSERT INTO sa.[OrderItems] (Id, OrderId, ProductId, Quantity, UnitPrice, DiscountAmount) VALUES
     (1, 1, 24, 3, 29, 0),
     (2, 2, 24, 2, 29, 0),
@@ -3388,6 +3405,8 @@ INSERT INTO sa.[OrderItems] (Id, OrderId, ProductId, Quantity, UnitPrice, Discou
     (1657, 800, 1, 3, 24, 0),
     (1658, 800, 20, 2, 249, 0);
 
+SET IDENTITY_INSERT sa.[OrderItems] OFF;
+SET IDENTITY_INSERT he.[Diagnoses] ON;
 INSERT INTO he.[Diagnoses] (Id, Code, Name, Category, IsChronic) VALUES
     (1, 'E11', 'Type 2 Diabetes', 'Endocrine', 1),
     (2, 'I10', 'Hypertension', 'Cardiovascular', 1),
@@ -3402,6 +3421,8 @@ INSERT INTO he.[Diagnoses] (Id, Code, Name, Category, IsChronic) VALUES
     (11, 'L20', 'Atopic Dermatitis', 'Dermatology', 1),
     (12, 'N39', 'Urinary Tract Infection', 'Urology', 0);
 
+SET IDENTITY_INSERT he.[Diagnoses] OFF;
+SET IDENTITY_INSERT he.[Visits] ON;
 INSERT INTO he.[Visits] (Id, UserId, DoctorId, LocationId, VisitDate, VisitType, DiagnosisId, DurationMinutes, Charge, Status) VALUES
     (1, 164, 5, 8, '2025-01-12', 'Telehealth', 2, 24, 80.45, 'Completed'),
     (2, 154, 30, 7, '2025-01-29', 'Specialist', 7, 57, 323.4, 'Completed'),
@@ -4404,6 +4425,8 @@ INSERT INTO he.[Visits] (Id, UserId, DoctorId, LocationId, VisitDate, VisitType,
     (999, 181, 50, 10, '2025-03-09', 'Emergency', 7, 88, 1628.31, 'Completed'),
     (1000, 176, 30, 7, '2025-01-25', 'Specialist', 5, 0, 0, 'No-Show');
 
+SET IDENTITY_INSERT he.[Visits] OFF;
+SET IDENTITY_INSERT he.[LabResults] ON;
 INSERT INTO he.[LabResults] (Id, VisitId, TestName, ResultValue, ReferenceMax, IsAbnormal) VALUES
     (1, 4, 'Fasting Glucose', 58.4, 99, 0),
     (2, 4, 'Blood Pressure Systolic', 155.2, 120, 1),
@@ -5563,6 +5586,8 @@ INSERT INTO he.[LabResults] (Id, VisitId, TestName, ResultValue, ReferenceMax, I
     (1154, 998, 'HbA1c', 3.9, 5.7, 0),
     (1155, 998, 'Hemoglobin', 13.5, 17.5, 0);
 
+SET IDENTITY_INSERT he.[LabResults] OFF;
+SET IDENTITY_INSERT [in].[InsurancePlans] ON;
 INSERT INTO [in].[InsurancePlans] (Id, Name, Tier, MonthlyPremium, Deductible, OutOfPocketMax, CoinsuranceRate) VALUES
     (1, 'Bronze Basic', 'Bronze', 210, 7500, 9000, 0.4),
     (2, 'Bronze Plus', 'Bronze', 260, 6500, 8500, 0.35),
@@ -5575,6 +5600,8 @@ INSERT INTO [in].[InsurancePlans] (Id, Name, Tier, MonthlyPremium, Deductible, O
     (9, 'Young Adult Flex', 'Bronze', 180, 6000, 8000, 0.4),
     (10, 'Small Business Group', 'Silver', 390, 3000, 8000, 0.25);
 
+SET IDENTITY_INSERT [in].[InsurancePlans] OFF;
+SET IDENTITY_INSERT [in].[Policies] ON;
 INSERT INTO [in].[Policies] (Id, UserId, PlanId, AgentId, StartDate, EndDate, Status) VALUES
     (1, 161, 9, 74, '2024-12-18', NULL, 'Active'),
     (2, 154, 8, 79, '2024-07-05', NULL, 'Active'),
@@ -5737,6 +5764,8 @@ INSERT INTO [in].[Policies] (Id, UserId, PlanId, AgentId, StartDate, EndDate, St
     (159, 141, 3, 75, '2025-03-22', '2025-08-10', 'Cancelled'),
     (160, 20, 8, 79, '2025-03-29', NULL, 'Active');
 
+SET IDENTITY_INSERT [in].[Policies] OFF;
+SET IDENTITY_INSERT [in].[PremiumPayments] ON;
 INSERT INTO [in].[PremiumPayments] (Id, PolicyId, PaymentDate, Amount, Status) VALUES
     (1, 1, '2025-01-05', 180, 'Late'),
     (2, 1, '2025-02-05', 180, 'Paid'),
@@ -7194,6 +7223,8 @@ INSERT INTO [in].[PremiumPayments] (Id, PolicyId, PaymentDate, Amount, Status) V
     (1452, 160, '2025-09-05', 290, 'Paid'),
     (1453, 160, '2025-10-05', 290, 'Paid');
 
+SET IDENTITY_INSERT [in].[PremiumPayments] OFF;
+SET IDENTITY_INSERT [in].[Claims] ON;
 INSERT INTO [in].[Claims] (Id, PolicyId, VisitId, ClaimDate, BilledAmount, AllowedAmount, PaidAmount, Status, DenialReason, ProcessedDate) VALUES
     (1, 2, 2, '2025-02-02', 323.4, 208.93, 177.59, 'Paid', NULL, '2025-02-25'),
     (2, 138, 3, '2025-05-10', 94.09, 76.91, 0, 'Denied', 'Out of Network', '2025-06-01'),
@@ -7873,3 +7904,5 @@ INSERT INTO [in].[Claims] (Id, PolicyId, VisitId, ClaimDate, BilledAmount, Allow
     (676, 113, 997, '2025-02-10', 1439.2, 1155.69, 693.41, 'Paid', NULL, '2025-02-16'),
     (677, 102, 998, '2025-04-01', 286.84, 226.59, 192.6, 'Paid', NULL, '2025-04-21'),
     (678, 141, 999, '2025-03-14', 1628.31, 1146.76, 917.41, 'Paid', NULL, '2025-04-05');
+
+SET IDENTITY_INSERT [in].[Claims] OFF;
