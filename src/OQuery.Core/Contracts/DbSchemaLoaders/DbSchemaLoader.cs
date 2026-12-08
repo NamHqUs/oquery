@@ -85,7 +85,9 @@ public abstract class DbSchemaLoader : IDbSchemaLoader
                     Value(row, "ColumnName"),
                     Value(row, "DataType"),
                     Convert.ToBoolean(row["IsPrimaryKey"]),
-                    Convert.ToBoolean(row["IsNullable"])))
+                    Convert.ToBoolean(row["IsNullable"]),
+                    OptionalValue(row, "DefaultExpression"),
+                    OptionalBoolean(row, "IsIdentity")))
                     .ToArray()))
             .ToArray();
 
@@ -181,4 +183,16 @@ public abstract class DbSchemaLoader : IDbSchemaLoader
 
     private static string Value(DataRow row, string columnName)
         => row[columnName]?.ToString() ?? string.Empty;
+
+    /// <summary>Reads an optional column; loaders that do not select it yield null.</summary>
+    private static string? OptionalValue(DataRow row, string columnName)
+    {
+        if (!row.Table.Columns.Contains(columnName) || row[columnName] is DBNull or null)
+            return null;
+        var text = row[columnName].ToString();
+        return string.IsNullOrWhiteSpace(text) ? null : text;
+    }
+
+    private static bool OptionalBoolean(DataRow row, string columnName)
+        => row.Table.Columns.Contains(columnName) && row[columnName] is not (DBNull or null) && Convert.ToBoolean(row[columnName]);
 }

@@ -14,11 +14,16 @@ public class SqlServerDbSchemaLoader(string connectionString, string[] initializ
             columns.name AS ColumnName,
             types.name AS DataType,
             columns.is_nullable AS IsNullable,
-            CAST(CASE WHEN primaryKeys.column_id IS NULL THEN 0 ELSE 1 END AS bit) AS IsPrimaryKey
+            CAST(CASE WHEN primaryKeys.column_id IS NULL THEN 0 ELSE 1 END AS bit) AS IsPrimaryKey,
+            defaultConstraints.definition AS DefaultExpression,
+            columns.is_identity AS IsIdentity
         FROM sys.tables AS tables
         INNER JOIN sys.schemas AS schemas ON schemas.schema_id = tables.schema_id
         INNER JOIN sys.columns AS columns ON columns.object_id = tables.object_id
         INNER JOIN sys.types AS types ON types.user_type_id = columns.user_type_id
+        LEFT JOIN sys.default_constraints AS defaultConstraints
+            ON defaultConstraints.parent_object_id = columns.object_id
+            AND defaultConstraints.parent_column_id = columns.column_id
         LEFT JOIN sys.indexes AS primaryIndex
             ON primaryIndex.object_id = tables.object_id AND primaryIndex.is_primary_key = 1
         LEFT JOIN sys.index_columns AS primaryKeys

@@ -14,7 +14,9 @@ public sealed record DatabaseColumn(
     string Name,
     string DataType,
     bool IsPrimaryKey,
-    bool IsNullable);
+    bool IsNullable,
+    string? DefaultExpression = null,
+    bool IsIdentity = false);
 
 public sealed record DatabaseRelationship(
     string Name,

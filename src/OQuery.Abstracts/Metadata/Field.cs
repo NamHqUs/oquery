@@ -25,6 +25,12 @@ public sealed record Field
     public string? DbColumn { get; init; }
     public DataType DataType { get; init; }
     public bool IsRawSql { get; init; }
+
+    public bool IsRequired { get; init; } = false;
+    public object? DefaultValue { get; init; } = null;
+    public bool HasDefault { get; init; } = false;
+    public bool IsIdentity { get; init; } = false;
+    public NumericKind NumericKind { get; init; } = NumericKind.None;
 }
 
 public enum DataType
@@ -33,4 +39,13 @@ public enum DataType
     Number,
     Datetime,
     Boolean,
+}
+
+/// <summary>Refines <see cref="DataType.Number"/> so clients can validate integers separately from decimals and floats.</summary>
+public enum NumericKind
+{
+    None = 0,
+    Integer,
+    Decimal,
+    Float,
 }
