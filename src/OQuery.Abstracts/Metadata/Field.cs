@@ -27,6 +27,8 @@ public sealed record Field
     public bool IsRawSql { get; init; }
 
     public bool IsRequired { get; init; } = false;
+    public bool IsNullable { get; init; } = false;
+    public bool IsPrimaryKey { get; init; } = false;
     public object? DefaultValue { get; init; } = null;
     public bool HasDefault { get; init; } = false;
     public bool IsIdentity { get; init; } = false;
