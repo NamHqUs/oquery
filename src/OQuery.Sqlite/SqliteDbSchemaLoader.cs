@@ -56,6 +56,7 @@ public sealed class SqliteDbSchemaLoader : DbSchemaLoader, IDisposable
             ?? throw new InvalidOperationException("The configured database connection does not support schema discovery.");
 
         var tables = new List<DatabaseTable>();
+        var views = new List<DatabaseTable>();
         var relationships = new List<DatabaseRelationship>();
         foreach (var table in GetTables(dbConnection))
         {
@@ -68,7 +69,11 @@ public sealed class SqliteDbSchemaLoader : DbSchemaLoader, IDisposable
                     Convert.ToInt32(row["pk"]) > 0,
                     Convert.ToInt32(row["notnull"]) == 0 && Convert.ToInt32(row["pk"]) == 0))
                 .ToArray();
-            tables.Add(new DatabaseTable(table.Schema, table.Name, tableColumns));
+            var databaseTable = new DatabaseTable(table.Schema, table.Name, tableColumns);
+            if (table.IsView)
+                views.Add(databaseTable);
+            else
+                tables.Add(databaseTable);
 
             var uniqueColumnSets = GetUniqueColumnSets(dbConnection, table.Schema, table.Name);
             var foreignKeys = ReadSchemaRows(dbConnection,
@@ -91,7 +96,7 @@ public sealed class SqliteDbSchemaLoader : DbSchemaLoader, IDisposable
         }
 
         relationships.AddRange(ReadCrossSchemaRelationships(dbConnection));
-        return new DatabaseSchema(tables, relationships);
+        return new DatabaseSchema(tables, relationships, views);
     }
 
     public override IDbConnection CreateDbConnection()
@@ -124,20 +129,20 @@ public sealed class SqliteDbSchemaLoader : DbSchemaLoader, IDisposable
         }
     }
 
-    private IReadOnlyList<(string Schema, string Name)> GetTables(DbConnection connection)
+    private IReadOnlyList<(string Schema, string Name, bool IsView)> GetTables(DbConnection connection)
     {
         var schemas = ReadSchemaRows(connection, "PRAGMA database_list;").Rows.Cast<DataRow>()
             .Select(row => row["name"]?.ToString() ?? string.Empty)
             .Where(schema => !string.IsNullOrWhiteSpace(schema) &&
                 !string.Equals(schema, "temp", StringComparison.OrdinalIgnoreCase));
-        var tables = new List<(string Schema, string Name)>();
+        var tables = new List<(string Schema, string Name, bool IsView)>();
         foreach (var schema in schemas)
         {
             var schemaTables = ReadSchemaRows(connection,
-                $"SELECT name FROM {QuoteIdentifier(schema)}.sqlite_master " +
-                "WHERE type = 'table' AND name NOT GLOB 'sqlite_*' ORDER BY name;");
+                $"SELECT name, type FROM {QuoteIdentifier(schema)}.sqlite_master " +
+                "WHERE type IN ('table', 'view') AND name NOT GLOB 'sqlite_*' ORDER BY name;");
             tables.AddRange(schemaTables.Rows.Cast<DataRow>()
-                .Select(row => (Schema: schema, Name: row["name"]?.ToString() ?? string.Empty))
+                .Select(row => (Schema: schema, Name: row["name"]?.ToString() ?? string.Empty, IsView: string.Equals(row["type"]?.ToString(), "view", StringComparison.OrdinalIgnoreCase)))
                 .Where(table => !string.Equals(table.Schema, "main", StringComparison.OrdinalIgnoreCase)
                     || !string.Equals(table.Name, CrossSchemaRelationsTable, StringComparison.OrdinalIgnoreCase)));
         }

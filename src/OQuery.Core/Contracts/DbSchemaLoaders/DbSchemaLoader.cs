@@ -75,20 +75,22 @@ public abstract class DbSchemaLoader : IDbSchemaLoader
 
         var columns = ReadSchemaRows(dbConnection, SqlGetColumns);
         var relationships = ReadSchemaRows(dbConnection, SqlGetRelationships);
-        var tables = columns.Rows
+        var databaseObjects = columns.Rows
             .Cast<DataRow>()
             .GroupBy(row => (Schema: Value(row, "SchemaName"), Name: Value(row, "TableName")))
-            .Select(group => new DatabaseTable(
-                group.Key.Schema,
-                group.Key.Name,
-                group.Select(row => new DatabaseColumn(
-                    Value(row, "ColumnName"),
-                    Value(row, "DataType"),
-                    Convert.ToBoolean(row["IsPrimaryKey"]),
-                    Convert.ToBoolean(row["IsNullable"]),
-                    OptionalValue(row, "DefaultExpression"),
-                    OptionalBoolean(row, "IsIdentity")))
-                    .ToArray()))
+            .Select(group => (
+                Table: new DatabaseTable(
+                    group.Key.Schema,
+                    group.Key.Name,
+                    group.Select(row => new DatabaseColumn(
+                        Value(row, "ColumnName"),
+                        Value(row, "DataType"),
+                        Convert.ToBoolean(row["IsPrimaryKey"]),
+                        Convert.ToBoolean(row["IsNullable"]),
+                        OptionalValue(row, "DefaultExpression"),
+                        OptionalBoolean(row, "IsIdentity")))
+                        .ToArray()),
+                IsView: OptionalBoolean(group.First(), "IsView")))
             .ToArray();
 
         var relationDtos = relationships.Rows
@@ -113,7 +115,10 @@ public abstract class DbSchemaLoader : IDbSchemaLoader
             })
             .ToArray();
 
-        return new DatabaseSchema(tables, relationDtos);
+        return new DatabaseSchema(
+            databaseObjects.Where(item => !item.IsView).Select(item => item.Table).ToArray(),
+            relationDtos,
+            databaseObjects.Where(item => item.IsView).Select(item => item.Table).ToArray());
     }
 
     public DatabaseTableData GetTableData(string tableName, string? schema = null, int? limit = null)
@@ -123,7 +128,8 @@ public abstract class DbSchemaLoader : IDbSchemaLoader
             throw new ArgumentOutOfRangeException(nameof(limit), "The row limit must be greater than zero.");
         var rowLimit = Math.Min(limit ?? 10, 10);
 
-        var matchingTables = LoadSchema().Tables.Where(table =>
+        var databaseSchema = LoadSchema();
+        var matchingTables = databaseSchema.Tables.Concat(databaseSchema.Views).Where(table =>
             string.Equals(table.Name, tableName, StringComparison.OrdinalIgnoreCase)
             && (string.IsNullOrWhiteSpace(schema)
                 || string.Equals(table.Schema, schema, StringComparison.OrdinalIgnoreCase)))

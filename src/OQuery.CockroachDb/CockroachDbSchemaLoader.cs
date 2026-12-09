@@ -14,8 +14,12 @@ public sealed class CockroachDbSchemaLoader(string connectionString, string[] in
             columns.column_name AS "ColumnName",
             columns.data_type AS "DataType",
             (columns.is_nullable = 'YES') AS "IsNullable",
-            (primaryKeys.column_name IS NOT NULL) AS "IsPrimaryKey"
+            (primaryKeys.column_name IS NOT NULL) AS "IsPrimaryKey",
+            (databaseViews.table_name IS NOT NULL) AS "IsView"
         FROM information_schema.columns AS columns
+        LEFT JOIN information_schema.views AS databaseViews
+            ON databaseViews.table_schema = columns.table_schema
+            AND databaseViews.table_name = columns.table_name
         LEFT JOIN (
             SELECT keyColumns.table_schema, keyColumns.table_name, keyColumns.column_name
             FROM information_schema.table_constraints AS constraints

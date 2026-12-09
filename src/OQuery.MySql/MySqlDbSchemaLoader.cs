@@ -10,15 +10,19 @@ public sealed class MySqlDbSchemaLoader(string connectionString, string[] initia
 {
     protected override string SqlGetColumns => """
         SELECT
-            TABLE_SCHEMA AS SchemaName,
-            TABLE_NAME AS TableName,
-            COLUMN_NAME AS ColumnName,
-            COLUMN_TYPE AS DataType,
-            CASE WHEN IS_NULLABLE = 'YES' THEN 1 ELSE 0 END AS IsNullable,
-            CASE WHEN COLUMN_KEY = 'PRI' THEN 1 ELSE 0 END AS IsPrimaryKey
-        FROM information_schema.columns
-        WHERE TABLE_SCHEMA = DATABASE()
-        ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION;
+            columns.TABLE_SCHEMA AS SchemaName,
+            columns.TABLE_NAME AS TableName,
+            columns.COLUMN_NAME AS ColumnName,
+            columns.COLUMN_TYPE AS DataType,
+            CASE WHEN columns.IS_NULLABLE = 'YES' THEN 1 ELSE 0 END AS IsNullable,
+            CASE WHEN columns.COLUMN_KEY = 'PRI' THEN 1 ELSE 0 END AS IsPrimaryKey,
+            CASE WHEN databaseObjects.TABLE_TYPE = 'VIEW' THEN 1 ELSE 0 END AS IsView
+        FROM information_schema.columns AS columns
+        INNER JOIN information_schema.tables AS databaseObjects
+            ON databaseObjects.TABLE_SCHEMA = columns.TABLE_SCHEMA
+            AND databaseObjects.TABLE_NAME = columns.TABLE_NAME
+        WHERE columns.TABLE_SCHEMA = DATABASE()
+        ORDER BY columns.TABLE_SCHEMA, columns.TABLE_NAME, columns.ORDINAL_POSITION;
         """;
 
     protected override string SqlGetRelationships => """

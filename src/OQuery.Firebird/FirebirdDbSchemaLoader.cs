@@ -14,7 +14,8 @@ public sealed class FirebirdDbSchemaLoader(string connectionString, string[] ini
             TRIM(fields.RDB$FIELD_NAME) AS "ColumnName",
             TRIM(fieldTypes.RDB$TYPE_NAME) AS "DataType",
             CAST(CASE WHEN COALESCE(fields.RDB$NULL_FLAG, dataFields.RDB$NULL_FLAG, 0) = 0 THEN 1 ELSE 0 END AS SMALLINT) AS "IsNullable",
-            CAST(CASE WHEN primarySegments.RDB$FIELD_NAME IS NULL THEN 0 ELSE 1 END AS SMALLINT) AS "IsPrimaryKey"
+            CAST(CASE WHEN primarySegments.RDB$FIELD_NAME IS NULL THEN 0 ELSE 1 END AS SMALLINT) AS "IsPrimaryKey",
+            CAST(CASE WHEN relations.RDB$VIEW_BLR IS NULL THEN 0 ELSE 1 END AS SMALLINT) AS "IsView"
         FROM RDB$RELATIONS AS relations
         INNER JOIN RDB$RELATION_FIELDS AS fields
             ON fields.RDB$RELATION_NAME = relations.RDB$RELATION_NAME
@@ -30,7 +31,6 @@ public sealed class FirebirdDbSchemaLoader(string connectionString, string[] ini
             ON primarySegments.RDB$INDEX_NAME = primaryConstraints.RDB$INDEX_NAME
             AND primarySegments.RDB$FIELD_NAME = fields.RDB$FIELD_NAME
         WHERE COALESCE(relations.RDB$SYSTEM_FLAG, 0) = 0
-            AND relations.RDB$VIEW_BLR IS NULL
         ORDER BY relations.RDB$RELATION_NAME, fields.RDB$FIELD_POSITION;
         """;
 

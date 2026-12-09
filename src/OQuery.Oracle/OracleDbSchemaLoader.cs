@@ -9,11 +9,12 @@ public sealed class OracleDbSchemaLoader(string connectionString, string[] initi
 {
     protected override string SqlGetColumns => """
         SELECT
-            OWNER AS "SchemaName",
+            ALL_TAB_COLUMNS.OWNER AS "SchemaName",
             TABLE_NAME AS "TableName",
             COLUMN_NAME AS "ColumnName",
             DATA_TYPE AS "DataType",
             CASE WHEN NULLABLE = 'Y' THEN 1 ELSE 0 END AS "IsNullable",
+            CASE WHEN databaseObjects.OBJECT_TYPE = 'VIEW' THEN 1 ELSE 0 END AS "IsView",
             CASE WHEN COLUMN_NAME IN (
                 SELECT primaryColumns.COLUMN_NAME
                 FROM ALL_CONSTRAINTS constraints
@@ -25,7 +26,11 @@ public sealed class OracleDbSchemaLoader(string connectionString, string[] initi
                     AND constraints.TABLE_NAME = ALL_TAB_COLUMNS.TABLE_NAME
             ) THEN 1 ELSE 0 END AS "IsPrimaryKey"
         FROM ALL_TAB_COLUMNS
-        ORDER BY OWNER, TABLE_NAME, COLUMN_ID
+        LEFT JOIN ALL_OBJECTS databaseObjects
+            ON databaseObjects.OWNER = ALL_TAB_COLUMNS.OWNER
+            AND databaseObjects.OBJECT_NAME = ALL_TAB_COLUMNS.TABLE_NAME
+            AND databaseObjects.OBJECT_TYPE = 'VIEW'
+        ORDER BY ALL_TAB_COLUMNS.OWNER, ALL_TAB_COLUMNS.TABLE_NAME, ALL_TAB_COLUMNS.COLUMN_ID
         """;
 
     protected override string SqlGetRelationships => """

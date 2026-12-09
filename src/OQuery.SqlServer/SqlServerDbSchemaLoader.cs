@@ -10,27 +10,29 @@ public class SqlServerDbSchemaLoader(string connectionString, string[] initializ
     protected override string SqlGetColumns => """
         SELECT
             schemas.name AS SchemaName,
-            tables.name AS TableName,
+            objects.name AS TableName,
             columns.name AS ColumnName,
             types.name AS DataType,
             columns.is_nullable AS IsNullable,
             CAST(CASE WHEN primaryKeys.column_id IS NULL THEN 0 ELSE 1 END AS bit) AS IsPrimaryKey,
             defaultConstraints.definition AS DefaultExpression,
-            columns.is_identity AS IsIdentity
-        FROM sys.tables AS tables
-        INNER JOIN sys.schemas AS schemas ON schemas.schema_id = tables.schema_id
-        INNER JOIN sys.columns AS columns ON columns.object_id = tables.object_id
+            columns.is_identity AS IsIdentity,
+            CAST(CASE WHEN objects.type = 'V' THEN 1 ELSE 0 END AS bit) AS IsView
+        FROM sys.objects AS objects
+        INNER JOIN sys.schemas AS schemas ON schemas.schema_id = objects.schema_id
+        INNER JOIN sys.columns AS columns ON columns.object_id = objects.object_id
         INNER JOIN sys.types AS types ON types.user_type_id = columns.user_type_id
         LEFT JOIN sys.default_constraints AS defaultConstraints
-            ON defaultConstraints.parent_object_id = columns.object_id
+            ON defaultConstraints.parent_object_id = objects.object_id
             AND defaultConstraints.parent_column_id = columns.column_id
         LEFT JOIN sys.indexes AS primaryIndex
-            ON primaryIndex.object_id = tables.object_id AND primaryIndex.is_primary_key = 1
+            ON primaryIndex.object_id = objects.object_id AND primaryIndex.is_primary_key = 1
         LEFT JOIN sys.index_columns AS primaryKeys
-            ON primaryKeys.object_id = tables.object_id
+            ON primaryKeys.object_id = objects.object_id
             AND primaryKeys.index_id = primaryIndex.index_id
             AND primaryKeys.column_id = columns.column_id
-        ORDER BY schemas.name, tables.name, columns.column_id;
+        WHERE objects.type IN ('U', 'V')
+        ORDER BY schemas.name, objects.name, columns.column_id;
         """;
 
     protected override string SqlGetRelationships => """

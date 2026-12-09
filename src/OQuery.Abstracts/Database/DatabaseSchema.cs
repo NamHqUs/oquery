@@ -3,7 +3,8 @@ namespace OQuery;
 
 public sealed record DatabaseSchema(
     IReadOnlyList<DatabaseTable> Tables,
-    IReadOnlyList<DatabaseRelationship> Relationships);
+    IReadOnlyList<DatabaseRelationship> Relationships,
+    IReadOnlyList<DatabaseTable> Views);
 
 public sealed record DatabaseTable(
     string Schema,

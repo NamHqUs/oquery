@@ -15,8 +15,12 @@ public sealed class Db2DbSchemaLoader(string connectionString, string[] initiali
             columns.COLNAME AS ColumnName,
             columns.TYPENAME AS DataType,
             CASE WHEN columns.NULLS = 'Y' THEN 1 ELSE 0 END AS IsNullable,
-            CASE WHEN primaryKeys.COLNAME IS NULL THEN 0 ELSE 1 END AS IsPrimaryKey
+            CASE WHEN primaryKeys.COLNAME IS NULL THEN 0 ELSE 1 END AS IsPrimaryKey,
+            CASE WHEN databaseObjects.TYPE = 'V' THEN 1 ELSE 0 END AS IsView
         FROM SYSCAT.COLUMNS AS columns
+        LEFT JOIN SYSCAT.TABLES AS databaseObjects
+            ON databaseObjects.TABSCHEMA = columns.TABSCHEMA
+            AND databaseObjects.TABNAME = columns.TABNAME
         LEFT JOIN SYSCAT.KEYCOLUSE AS primaryKeys
             ON primaryKeys.TABSCHEMA = columns.TABSCHEMA
             AND primaryKeys.TABNAME = columns.TABNAME
