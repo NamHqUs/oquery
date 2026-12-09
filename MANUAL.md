@@ -725,6 +725,7 @@ Rules:
 - **Lookups only.** Only one-hop lookup relations can be resolved. A collection relation or a deeper path throws `NotSupportedException`.
 - **One transaction.** Rows are written in batched multi-row `INSERT` statements inside one transaction. If any statement fails, nothing is inserted.
 - **Returns generated keys.** `InsertResult.Ids` holds the primary key of each inserted row, in row order. Only dialects that return generated keys support it (SQLite, PostgreSQL, CockroachDB, SQL Server); others throw `NotSupportedException`.
+- **Explicit identity values.** A value written for an identity column (such as `Id`) is passed through as written. SQL Server switches `IDENTITY_INSERT` on only when the table has an identity column among the inserted fields, and the database decides whether the value is accepted.
 - **No Where or Select stages.** `Where`, `Join`, `OrderBy`, `Skip`, and `Take` cannot be combined with Insert, and an Insert block cannot also contain Update or Delete.
 
 ## Delete rows

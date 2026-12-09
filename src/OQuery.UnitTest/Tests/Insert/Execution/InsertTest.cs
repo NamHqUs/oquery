@@ -69,6 +69,22 @@ public sealed class InsertTest : InsertTestBase
     }
 
     [Test]
+    public void InsertStoresExplicitIdentityValue()
+    {
+        var result = _db.Insert("""
+            User: Id, ManagerId, SchoolId, Name, Age, Birthday
+              Insert
+                7, 1, 2, 'Test', 22, '1995-03-03 00:00'
+            """);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Ids.Select(key => Convert.ToInt32(key["Id"])), Is.EqualTo(new[] { 7 }));
+            Assert.That(ReadScalars<int>(Connection, "SELECT Id FROM Users"), Is.EqualTo(new[] { 7 }));
+        });
+    }
+
+    [Test]
     public void InsertWritesRootFieldsWithoutLookup()
     {
         _db.Insert("""

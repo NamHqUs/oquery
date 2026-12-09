@@ -292,6 +292,7 @@ User: Manager.Name, SchoolId, Name, Age, Birthday
 - The header is a field list only. `Where`, `Join`, `OrderBy`, `Skip`, `Take`, and Select stages cannot be combined with `Insert`, and an `Insert` block cannot also have `Update` or `Delete`.
 - All rows are inserted in one transaction, in batches of one multi-row `INSERT` each. If any statement fails, nothing is inserted.
 - The result is an `InsertResult` holding the generated primary key of each inserted row, in row order. Dialects that return generated keys support it (SQLite, PostgreSQL, CockroachDB, SQL Server); others throw `NotSupportedException`.
+- An explicit value for an identity column (such as `Id` in `User: Id, Name`) is passed through as written. SQL Server switches `IDENTITY_INSERT` on only when the table has an identity column among the inserted fields, and the database decides whether the value is accepted.
 
 ### Delete clause
 

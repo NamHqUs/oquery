@@ -10,7 +10,21 @@ public sealed class SqlServerDialect(string schema = "dbo") : SqlDialectBase
     public override bool SupportsUpdate => true;
     public override bool SupportsInsert => true;
     public override string RenderInsert(InsertParts parts)
-        => $"INSERT INTO {parts.Target} ({parts.ColumnList})\nOUTPUT {string.Join(", ", parts.KeyColumns.Select(column => $"INSERTED.{column}"))}\nVALUES {parts.ValueList}";
+    {
+        var insert = $"INSERT INTO {parts.Target} ({parts.ColumnList})\nOUTPUT {string.Join(", ", parts.KeyColumns.Select(column => $"INSERTED.{column}"))}\nVALUES {parts.ValueList}";
+
+        // The database decides whether an explicit identity value is needed: IDENTITY_INSERT is switched on only when the
+        // table has an identity column among the inserted columns. Other values are validated by the database as usual.
+        // IDENTITY_INSERT is scoped to the session, so the CATCH branch switches it off before rethrowing.
+        var tableLiteral = $"N'{parts.Target.Replace("'", "''")}'";
+        var columnLiterals = string.Join(", ", parts.Columns.Select(column => $"N'{column.Replace("'", "''")}'"));
+        return $"DECLARE @OQueryIdentityInsert bit = CASE WHEN EXISTS (SELECT 1 FROM sys.identity_columns AS ic " +
+            $"WHERE ic.object_id = OBJECT_ID({tableLiteral}) AND QUOTENAME(ic.name) IN ({columnLiterals})) THEN 1 ELSE 0 END;\n" +
+            $"IF @OQueryIdentityInsert = 1 SET IDENTITY_INSERT {parts.Target} ON;\n" +
+            $"BEGIN TRY\n{insert};\nEND TRY\n" +
+            $"BEGIN CATCH\n\tIF @OQueryIdentityInsert = 1 SET IDENTITY_INSERT {parts.Target} OFF;\n\tTHROW;\nEND CATCH\n" +
+            $"IF @OQueryIdentityInsert = 1 SET IDENTITY_INSERT {parts.Target} OFF;";
+    }
     public override bool RequiresRecursiveCteKeyword => false;
     public override bool SupportsRecursiveUnion => false;
     public override string RenderRecursiveProjection(RecursiveProjectionContext context)
