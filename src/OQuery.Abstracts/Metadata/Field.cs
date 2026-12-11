@@ -29,6 +29,7 @@ public sealed record Field
     public bool IsRequired { get; init; } = false;
     public bool IsPrimaryKey { get; init; } = false;
     public bool IsIdentity { get; init; } = false;
+    public bool IsUserDefinedType { get; init; } = false;
     public NumericKind NumericKind { get; init; } = NumericKind.None;
 }
 
@@ -38,6 +39,7 @@ public enum DataType
     Number,
     Datetime,
     Boolean,
+    Any,
 }
 
 /// <summary>Refines <see cref="DataType.Number"/> so clients can validate integers separately from decimals and floats.</summary>

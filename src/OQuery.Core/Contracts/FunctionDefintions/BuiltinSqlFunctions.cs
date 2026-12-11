@@ -217,8 +217,8 @@ public abstract class BuiltinSqlFunctions : IBuiltinSqlFunction
 
     protected virtual SqlFunctionDefintion IfNull() =>
         Create("IfNull",
-            [new("value", DataType.Number), new("fallback", DataType.Number)],
-            DataType.Number, "Returns the first non-null numeric value.",
+            [new("value", DataType.Any), new("fallback", DataType.Any)],
+            DataType.Any, "Returns the first non-null value.",
             "COALESCE({1}, {2})");
 
     protected virtual SqlFunctionDefintion MedicalLossRatio() =>

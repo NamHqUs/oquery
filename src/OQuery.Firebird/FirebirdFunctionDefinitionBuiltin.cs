@@ -39,8 +39,8 @@ internal sealed class FirebirdFunctionDefinitionBuiltin : BuiltinSqlFunctions
         "Adds the specified number of years to a date or date-time.");
 
     protected override SqlFunctionDefintion IfNull() =>
-        Create("IfNull", [new("value", DataType.Number), new("fallback", DataType.Number)],
-            DataType.Number, "Returns the first non-null numeric value.", "COALESCE({1}, 0)");
+        Create("IfNull", [new("value", DataType.Any), new("fallback", DataType.Any)],
+            DataType.Any, "Returns the first non-null value.", "COALESCE({1}, {2})");
 
     protected override SqlFunctionDefintion MedicalLossRatio() =>
         Create("MedicalLossRatio",

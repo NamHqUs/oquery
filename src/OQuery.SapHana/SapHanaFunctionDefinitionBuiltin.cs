@@ -49,9 +49,9 @@ internal sealed class SapHanaFunctionDefinitionBuiltin : BuiltinSqlFunctions
 
     protected override SqlFunctionDefintion IfNull() =>
         Create("IfNull",
-            [new("value", DataType.Number), new("fallback", DataType.Number)],
-            DataType.Number, "Returns the first non-null numeric value.",
-            "COALESCE(CAST({1} AS DECIMAL(34, 10)), 0)");
+            [new("value", DataType.Any), new("fallback", DataType.Any)],
+            DataType.Any, "Returns the first non-null value.",
+            "COALESCE({1}, {2})");
 
     protected override SqlFunctionDefintion YearsTo() =>
         Create("YearsTo",

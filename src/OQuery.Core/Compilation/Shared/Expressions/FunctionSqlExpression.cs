@@ -22,6 +22,7 @@ internal sealed class FunctionSqlExpression(
             DataType.Number => typeof(decimal),
             DataType.Datetime => typeof(DateTime),
             DataType.Boolean => typeof(bool),
+            DataType.Any => typeof(object),
             _ => throw new ArgumentOutOfRangeException(nameof(dataType), dataType, "Unsupported function result data type.")
         };
 }

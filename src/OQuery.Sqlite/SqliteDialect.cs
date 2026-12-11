@@ -30,6 +30,7 @@ public sealed class SqliteDialect(string? schema = null) : SqlDialectBase
         => entity.IsRawSql
             ? ValidateRawSqlEntity(entity.DbTable)
             : string.IsNullOrWhiteSpace(ResolveSchema(entity.DbSchema))
+                || string.Equals(ResolveSchema(entity.DbSchema), "dbo", StringComparison.OrdinalIgnoreCase)
                 ? QuoteIdentifier(entity.DbTable ?? entity.Name)
                 : $"{QuoteIdentifier(ResolveSchema(entity.DbSchema)!)}.{QuoteIdentifier(entity.DbTable ?? entity.Name)}";
 

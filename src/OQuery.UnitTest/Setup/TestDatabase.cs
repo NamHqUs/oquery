@@ -23,7 +23,7 @@ public enum DbServerType
 }
 public sealed class TestDatabase
 {
-    private const string SCRIPTS_VERSION = "v1.4";
+    private const string SCRIPTS_VERSION = "v1.5";
     private static readonly object oLock = new();
 
     public static IDbConnection GetDbConnection(DbServerType dbServerType = DbServerType.Sqlite)

@@ -228,6 +228,7 @@ public sealed class SqlFunctionDefintion
                 DataType.Number => value is byte or sbyte or short or ushort or int or uint or long or ulong or float or double or decimal,
                 DataType.Datetime => value is DateTime,
                 DataType.Boolean => value is bool,
+                DataType.Any => true,
                 _ => false
             };
     }
